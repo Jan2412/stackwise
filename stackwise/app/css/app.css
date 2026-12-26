@@ -179,6 +179,7 @@ table.data td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--lin
 table.data th:first-child,table.data td:first-child{text-align:left}
 .loans .seg{margin-bottom:10px}.loans td small{display:block;font-size:12.5px;color:var(--good)}.loans table.data td:first-child{white-space:normal}
 @media (max-width:600px){.loans table.data{font-size:13px}.loans table.data th,.loans table.data td{padding:7px 4px}}
+table.halt tr.planrow td{background:var(--acc2)}table.halt tr.planrow td:first-child{font-weight:600}
 td.ed{cursor:pointer;text-decoration:underline dotted var(--mut)}td.ed input{width:110px;max-width:100%;min-height:30px;padding:2px 6px}
 table.cmp td{white-space:normal}
 /* Passt eine Tabelle nicht, setzt BN.ui sie erst enger (tight), blendet dann Spalten aus (fit), stellt Vergleiche untereinander (stack) und bricht zuletzt um (brk) */

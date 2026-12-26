@@ -1,3 +1,9 @@
+## 1.46.0
+
+- Haushaltsplan: Neue Übersicht „Hält der Plan?“ direkt unter dem Ergebnis. Eine Tabelle zeigt deinen Plan mit allen Kursmodellen, mit 8, 4 und 0 % eigener Bitcoin-Rendite und ganz ohne Bitcoin: bis zu welchem Jahr und Alter das Geld reicht und was am Ende in heutiger Kaufkraft bleibt oder fehlt. Die Zeile, mit der dein Plan gerade rechnet, ist hervorgehoben.
+- Darüber steht, um wie viel Prozent Bitcoin im Jahr mindestens steigen muss, damit das Geld bis zum Schluss reicht.
+- Die Zusammenfassung des Stress-Tests, bisher ganz unten unter „Wie belastbar ist dein Plan?“, steht im Haushaltsplan jetzt in derselben Karte. Die Übersicht ist auch im Bericht enthalten.
+
 ## 1.44.0
 
 - Steuersatz für Bitcoin: Jetzt steht dabei, wofür er gilt. In Deutschland zählt er nur für Bitcoin, die du innerhalb eines Jahres nach dem Kauf verkaufst, und zwar dein persönlicher Einkommensteuersatz. Länger gehaltene bleiben steuerfrei, so rechnete Stackwise schon bisher.

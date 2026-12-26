@@ -8,7 +8,7 @@ const vm = require("vm"), fs = require("fs"), path = require("path");
 const APP = path.join(__dirname, "..", "app");
 const FILES = ["data/prices.js", "data/market.js", "data/chronik.js", "data/bip39.js", "js/core/model.js", "js/core/sim.js", "js/core/market.js",
   "js/core/indicators.js", "js/core/analysis.js", "js/core/toolcalc.js", "js/core/ledger.js", "js/core/csvimport.js",
-  "js/calc/bbd.js", "js/calc/dca.js", "js/calc/fire.js", "js/calc/entnahme.js", "js/calc/haushalt.js", "js/calc/smartdca.js", "js/core/vermoegen.js", "js/core/kredit.js", "js/core/anlageplan.js", "js/core/prognose.js", "js/core/rendite.js", "js/core/etfsteuer.js", "js/core/plantarget.js", "js/core/calcpage.js", "js/core/pdf.js", "js/core/notfall.js"];
+  "js/calc/bbd.js", "js/calc/dca.js", "js/calc/fire.js", "js/calc/entnahme.js", "js/calc/haushalt.js", "js/core/planhalt.js", "js/calc/smartdca.js", "js/core/vermoegen.js", "js/core/kredit.js", "js/core/anlageplan.js", "js/core/prognose.js", "js/core/rendite.js", "js/core/etfsteuer.js", "js/core/plantarget.js", "js/core/calcpage.js", "js/core/pdf.js", "js/core/notfall.js"];
 
 const ctx = { console, Math, Date };
 ctx.window = ctx; ctx.self = ctx;
@@ -989,6 +989,26 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
   const C = o => BN.analysis.compare(Object.assign({ paths: ["btc"], rate: 300, start: 5000, years: 10 }, o)).btc.final; ok(C(off) < C({}) && BN.analysis.compare({ paths: ["btc"], rate: 0, start: 5000, years: 10, hold: false }).btc.final === BN.analysis.compare({ paths: ["btc"], rate: 0, start: 5000, years: 10 }).btc.final, "Haltefrist Vergleich");
   const Q = o => { const r = BN.prognose.run({ items: [] }, Object.assign({ btc: 1, months: 60, btcReturn: 8, btcSave: 100, fx: () => 1 }, o), new Date("2026-12-22T00:00:00Z")); return r[r.length - 1].btc; };
   ok(Q(off).own < Q({}).own && Q({ btcSave: 0, hold: false }).own === Q({ btcSave: 0 }).own && Q(off).flat === Q({}).flat, "Haltefrist Ausblick: nur Gewinne aus neuen Käufen", [Q({}), Q(off)]);
+}
+
+// ---------------------------------------------------------------- „Hält der Plan?“
+{
+  const P = BN.planhalt, H = BN.calc.haushalt, base = Object.assign({}, H.DEFAULTS, { birthYear: 1985, age: 41, btc: 0.5, btcSave: 200, retireAge: 55, need: 3500, planAge: 90, rent: 0 });
+  const rows = P.rows(base), by = id => rows.find(x => x.id === id), plan = rows.filter(x => x.plan);
+  ok(rows.map(x => x.id).join() === "cycle,median,floor,own8,own4,own0,none", "Hält der Plan: Zeilen", rows.map(x => x.id));
+  ok(plan.length === 1 && plan[0].id === "cycle", "Hält der Plan: genau eine Zeile ist der Plan");
+  for (const I of [base, { ...base, model: "floor", fromToday: true }, { ...base, model: "own", ownReturn: 6 }, { ...base, custom: { factor: 0.8 } }, { ...base, model: "own", custom: { factor: 0.8 } }, { ...base, partner: true, partnerBirthYear: 1981, partnerBtc: 0.1, pension2: 900 }]) {
+    const p = P.rows(I).filter(x => x.plan), r = H.run(I);
+    ok(p.length === 1 && p[0].ok === r.ok && p[0].endReal === r.totals.wealthEndReal && (p[0].reach == null || p[0].reach === r.reachYear), "Hält der Plan: Zeile des Plans wie das Ergebnis", p);
+  }
+  ok(P.rows({ ...base, model: "own", ownReturn: 6 }).map(x => x.id).join().includes("own8,own6,own4,own0"), "Hält der Plan: eigene Rendite einsortiert");
+  const o = H.run(P.noBtc(base)); ok(by("none").ok === o.ok && by("none").perYear === null, "Hält der Plan: ohne Bitcoin");
+  ok(by("own8").perYear === 8 && by("own0").perYear === 0, "Hält der Plan: feste Rendite unverändert angezeigt");
+  const n = P.needed(base), at = x => H.run({ ...base, model: "own", ownReturn: x }).ok;
+  ok(n > P.LOW && n < P.HIGH && at(n) && !at(n - 0.1), "Hält der Plan: nötige Rendite ist die Grenze", n);
+  ok(P.needed({ ...base, need: 1e7 }) === null && P.needed({ ...base, need: 0 }) === P.LOW, "Hält der Plan: Grenzen der Suche");
+  ok(P.rows({ ...base, need: 1e7 }).every(x => !x.ok && x.reach === null && x.gapReal > 0), "Hält der Plan: reicht nicht einmal zum Start");
+  ok(!P.hasBtc({ btc: 0, btcSave: 0, partner: false, partnerBtc: 1 }) && P.hasBtc({ btc: 0, btcSave: 0, partner: true, partnerBtc: 1 }), "Hält der Plan: Bitcoin des Partners zählt nur mit Partner");
 }
 
 console.log(fails ? fails + " von " + count + " Prüfungen fehlgeschlagen" : count + " Prüfungen, 0 Fehler");

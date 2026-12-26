@@ -11,7 +11,7 @@ Stackwise rechnet durch, wie weit dein Bitcoin trägt: beim Ansparen, beim Entne
 - **FIRE-Rechner:** benötigte Sparrate für einen Ruhestand zum Wunschtermin oder frühester möglicher Ausstieg, auf Wunsch mit ETF-Depot und Mieteinnahmen; noch laufende Kredite zählen mit
 - **Buy. Borrow. Die.:** von Krediten gegen Bitcoin leben, mit LTV-Verlauf, Margin-Call- und Liquidationskurs
 - **Entnahmeplan:** wie lange der Bestand reicht, mit vereinfachter Steuer für DE, AT, CH und USA
-- **Haushaltsplan:** Bitcoin, ETF, Rente, Miete und Partner in einem Plan; Depot, ETF-Sparrate, Miete und noch laufende Kredite kommen aus dem Gesamtvermögen
+- **Haushaltsplan:** Bitcoin, ETF, Rente, Miete und Partner in einem Plan; Depot, ETF-Sparrate, Miete und noch laufende Kredite kommen aus dem Gesamtvermögen; „Hält der Plan?“ zeigt ihn mit allen Kursmodellen, festen Bitcoin-Renditen und ohne Bitcoin nebeneinander
 - **Sparplan nach Bewertung:** Rückblick seit 2013, ob es sich gelohnt hätte, unter dem Fair Value mehr und darüber weniger zu kaufen
 - **Passenden Rechner finden:** führt mit wenigen Fragen zum passenden Rechner
 

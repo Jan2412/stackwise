@@ -476,11 +476,13 @@
         BN.ui.kpis(cfg.kpis(res, I).map(function (k) { return Object.assign({}, k, { label: T(k.label) }); }))
       ]));
       el.appendChild(planBar(I, res));
+      var hc = cfg.holds ? holdsCard(I, res) : null;
+      if (hc) el.appendChild(hc);
       el.appendChild(viewBlock(res, I));
       if (cfg.loans) { var lb = loanBlock(res, I); if (lb) el.appendChild(lb); }
       el.appendChild(inputsBlock(I, hero));
       if (cfg.extra) { var x = cfg.extra(res, I, set); if (x) el.appendChild(x); }
-      if (cfg.stress) el.appendChild(stressTeaser(I, res));
+      if (cfg.stress && !hc) el.appendChild(h("section", { class: "card teaser" }, [h("h2", {}, ["Wie belastbar ist dein Plan?"])].concat(stressTeaser(I))));
       el.appendChild(h("p", { class: "disc" }, ["Projektion, keine Prognose. Keine Anlage-, Steuer- oder Rechtsberatung. Alle Angaben dienen der Veranschaulichung."]));
     }
 
@@ -742,14 +744,19 @@
       return d;
     }
 
-    function stressTeaser(I, res) {
+    // Der Plan mit allen Kursannahmen nebeneinander, darunter der Stress-Test. cfg.holds(I, res) → { nodes, lines } oder null
+    function holdsCard(I, res) {
+      var v = cfg.holds(I, res); if (!v) return null;
+      return h("section", { class: "card holds" }, [h("h2", {}, ["Hält der Plan?"])].concat(v.nodes, cfg.stress ? [h("div", { class: "teaser" }, [h("h3", {}, ["Und wenn der Kurs abstürzt?"])].concat(stressTeaser(I)))] : []));
+    }
+    function stressTeaser(I) {
       var st = BN.stress.overview(cfg, I);
-      return h("section", { class: "card teaser" }, [h("h2", {}, ["Wie belastbar ist dein Plan?"]),
+      return [
         h("p", {}, [st.held + " von " + st.list.length + " Szenarien halten deinen Plan. " + (function () {
           var yr = st.limitYear ? " (" + st.limitYear + ")" : "", bad = st.list.filter(function (s) { return !s.ok && s.id !== "plan"; })[0];
           return (bad ? "Zum Beispiel " + bad.label + ": " + bad.metric + ". " : "") + (st.limit <= 0 ? "Dein Plan hat keinen Puffer: Schon ein kleiner zusätzlicher Absturz im ungünstigsten Jahr" + yr + " bringt ihn ins Wanken." : "Dein Plan hält einen Absturz bis −" + Math.round(st.limit * 100) + " % im ungünstigsten Jahr" + yr + ".");
         })()]),
-        h("button", { class: "btn pri", onclick: function () { openStress(cfg, S); } }, ["Stress-Test öffnen"])]);
+        h("button", { class: "btn pri", onclick: function () { openStress(cfg, S); } }, ["Stress-Test öffnen"])];
     }
 
     draw();
@@ -1215,6 +1222,8 @@
     body.appendChild(ul);
     body.appendChild(h("h3", {}, ["Ergebnis"]));
     var k = cfg.kpis(res, I); body.appendChild(BN.ui.kpis(k)); k.forEach(function (x) { lines.push(x.label + ": " + x.value); });
+    var hv = cfg.holds ? cfg.holds(I, res) : null;
+    if (hv) { body.appendChild(h("h3", {}, ["Hält der Plan?"])); hv.nodes.forEach(function (n) { body.appendChild(n); }); lines = lines.concat("", hv.lines, ""); }
     if (cfg.stress) {
       var ov = BN.stress.overview(cfg, I);
       body.appendChild(h("h3", {}, ["Stress-Test"]));

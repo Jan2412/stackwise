@@ -211,8 +211,8 @@
     return h("div", { class: "fld" + (check || x.type === "seg" ? " wide" : "") }, [
       check ? null : h("div", { class: "lbl" }, [h("label", { for: "f-" + x.id }, [x.label]), i]),
       check && i ? h("div", { class: "lbl" }, [ctl, i]) : ctl,
-      extra || (x.help && !long ? h("small", {}, [x.help]) : null),
-      x.note ? h("small", {}, [x.note]) : null
+      extra && x.note ? h("div", {}, [h("small", {}, [x.note]), " ", extra]) : extra || (x.help && !long ? h("small", {}, [x.help]) : null),   // das Raster hat nur eine Zeile unter der Eingabe
+      x.note && !extra ? h("small", {}, [x.note]) : null
     ]);
   }
   function form(fields, I, onChange) {
@@ -221,7 +221,7 @@
       if (!items.length) return null;
       return h("details", { class: "grp", open: g.open !== false, "data-k": "grp:" + g.label }, [
         h("summary", {}, [h("b", {}, [g.label]), g.sub ? h("span", { class: "mut" }, [" " + g.sub(I)]) : null, g.pro ? null : null]),
-        h("div", { class: "grid form" }, items.map(function (x) { return field(typeof x.note === "function" ? Object.assign({}, x, { note: x.note(I) }) : x, input(x, I, onChange, false), x.mine ? mineBtn(x, I, onChange) : null); }))
+        h("div", { class: "grid form" }, items.map(function (x) { return field(typeof x.note === "function" ? Object.assign({}, x, { note: x.note(I) }) : x, input(x, I, onChange, false), x.mine ? mineBtn(x, I, onChange) : x.extra ? x.extra(I, onChange) : null); }))
       ]);
     }));
   }

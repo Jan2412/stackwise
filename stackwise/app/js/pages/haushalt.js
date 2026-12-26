@@ -26,7 +26,7 @@
     id: "haushalt", title: "Haushaltsplan", group: "Rechner", pro: true,
     lead: "Bitcoin, ETF, Renten und Miete in einem Plan: Wer bezahlt im Ruhestand was – und reicht es bis zum Schluss?",
     help: "<p>Bis zum Ruhestand sparst du in Bitcoin und ETFs – vom laufenden Jahr zählen die Monate, die noch kommen; die Rate dieses Monats steckt schon in deinem Bestand. Bitcoin kaufst du dabei zum Kurs vom 1. Januar des jeweiligen Jahres (im laufenden Jahr zum heutigen Kurs), der ETF-Sparbetrag eines Jahres wird zum Jahresbeginn angelegt. Mit Partner gibt es einen gemeinsamen Beginn, den du als dein Alter angibst: Bis dahin laufen alle Sparraten weiter, ab dann deckt der Plan den Bedarf für euch beide. Die Renten können für jede Person ab einem anderen Alter beginnen. Ab dem Ruhestand deckt der Plan euren Bedarf jedes Jahr in fester Reihenfolge: zuerst Renten und Miete, dann Verkäufe aus ETF und weiteren Anlagen, erst danach Bitcoin (zum Kurs vom 1. Januar). Was dann noch fehlt, ist die <b>Lücke</b>. Das Depot wächst im Ruhestand jeweils übers Jahr, bevor entnommen wird.</p>" +
-      "<p>Laufende Kredite aus dem Gesamtvermögen kommen ab dem Ruhestand zum Bedarf dazu, mit Zinsbindung und Sondertilgungen, bis zur letzten Zahlung. Kreditraten steigen nicht mit der Inflation. Auf Wunsch löst der Plan die Restschuld am 1. Januar des ersten Ruhestandsjahres ab. Vor dem Ruhestand zahlst du die Rate aus deinem laufenden Haushalt.</p><p>Bedarf, Renten und Miete gibst du in heutiger Kaufkraft an; sie steigen mit der Inflation. Mieteinnahmen vor dem Ruhestand fließen in deinen laufenden Haushalt, nicht ins Vermögen. Überschüsse im Ruhestand (Einkünfte größer als Bedarf) fließen ins Depot. Steuern sind stark vereinfacht: ein pauschaler Abzug auf Renten und Miete (Standard 0), ein Satz auf den Gewinnanteil bei ETF-Verkäufen (Standard 26,375 % mit 30 % Teilfreistellung, also 18,46 %; Gewinne vor Planbeginn zählen nicht) und einer für Bitcoin (0 % = in Deutschland nach einem Jahr Haltedauer steuerfrei). Der Plan läuft, bis beide das Planungsalter erreicht haben; Renten laufen bis zum Ende weiter (keine Hinterbliebenen-Regeln).</p>",
+      "<p>Laufende Kredite aus dem Gesamtvermögen kommen ab dem Ruhestand zum Bedarf dazu, mit Zinsbindung und Sondertilgungen, bis zur letzten Zahlung. Kreditraten steigen nicht mit der Inflation. Auf Wunsch löst der Plan die Restschuld am 1. Januar des ersten Ruhestandsjahres ab. Vor dem Ruhestand zahlst du die Rate aus deinem laufenden Haushalt.</p><p>Bedarf, Renten und Miete gibst du in heutiger Kaufkraft an; sie steigen mit der Inflation. Mieteinnahmen vor dem Ruhestand fließen in deinen laufenden Haushalt, nicht ins Vermögen. Überschüsse im Ruhestand (Einkünfte größer als Bedarf) fließen ins Depot. Steuern sind stark vereinfacht: ein pauschaler Abzug auf Renten und Miete (Standard 0), ein Satz auf den Gewinnanteil bei ETF-Verkäufen (Standard 26,375 % mit 30 % Teilfreistellung, also 18,46 %; Gewinne vor Planbeginn zählen nicht) und einer für Bitcoin (0 % = in Deutschland nach einem Jahr Haltedauer steuerfrei). Der Plan läuft, bis beide das Planungsalter erreicht haben; Renten laufen bis zum Ende weiter (keine Hinterbliebenen-Regeln).</p><p>Die Krankenversicherung zwischen Ruhestand und Rente trägst du je Person extra ein. Sie kommt bis zum jeweiligen Rentenalter zum Bedarf dazu und steigt mit der Inflation. Ab der Rente gehen die Beiträge von der Rente ab. Trag die Renten deshalb nach Abzügen ein oder stell den Abzug auf Renten ein.</p>",
     calc: C,
     // Beim Einschalten ist der Partner zunächst so alt wie du, alles andere trägst du ein
     onInput: function (I, id) { if (id === "partner" && I.partner && I.partnerBirthYear == null) { I.partnerBirthYear = I.birthYear; I.partnerAge = I.age; } return I; },
@@ -72,7 +72,7 @@
           { id: "saveIncrease", label: "Sparraten steigen jährlich um", type: "pct", dec: 1, min: 0, max: 20 }
         ] },
         { label: "Renten und Miete", inSimple: true, open: false, sub: function (I) { return F.money(I.pension1) + " ab " + I.pensionAge1 + (I.rent ? " · Miete " + F.money(I.rent) : ""); }, items: [
-          { id: "pension1", label: "Deine Rente pro Monat (heutige Kaufkraft)", type: "money", suffix: mon(), min: 0 },
+          { id: "pension1", label: "Deine Rente pro Monat (heutige Kaufkraft)", type: "money", suffix: mon(), min: 0, help: BN.PENSION_HELP },
           { id: "pensionAge1", suffix: "", label: "Rente ab Alter", type: "num", min: 50, max: 80 },
           { id: "rent", mine: true, label: "Mieteinnahmen netto pro Monat", type: "money", suffix: mon(), min: 0 },
           { id: "pensionIndex", label: "Renten steigen mit der Inflation", type: "check" },
@@ -86,11 +86,12 @@
           { id: "partnerBtc", mine: true, label: "Bitcoin Partner heute", type: "btc", dec: 4, min: 0, max: 10000, show: function (I) { return I.partner; } },
           { id: "partnerBtcSave", label: "Sparrate Bitcoin Partner pro Monat", type: "money", suffix: mon(), min: 0, show: function (I) { return I.partner; }, help: "Läuft bis zum gemeinsamen Ruhestand." }
         ] },
+        BN.kvFields("Ruhestand"),
         BN.loanFields("Ruhestand"),
         Object.assign(BN.modelFields(), { inSimple: true }),
         { label: "Inflation und Steuern", open: false, sub: function (I) { return F.num(I.inflation, 1) + " % Inflation"; }, items: [
           { id: "inflation", label: "Inflation p. a.", type: "pct", dec: 1, min: 0, max: 20 },
-          { id: "taxIncome", label: "Abzug auf Renten, Miete, Einkommen", type: "pct", dec: 1, min: 0, max: 60, help: "Pauschal für Steuern und Sozialabgaben." }
+          { id: "taxIncome", label: "Abzug auf Renten, Miete, Einkommen", type: "pct", dec: 1, min: 0, max: 60, help: "Pauschal für Steuern und Sozialabgaben. 0 %, wenn du Renten und Miete schon nach Abzügen eingetragen hast." }
         ].concat(BN.shared.etfFields(I), [
           { id: "taxBtc", label: "Steuer auf Bitcoin-Gewinne", type: "pct", dec: 1, min: 0, max: 60, note: I.hold === false && BN.shared.isDE(I) ? "Gilt für alles, was bis Ende 2026 gekauft ist." : null, help: "0 % passt in Deutschland, wenn du beim Verkauf alles länger als ein Jahr hältst. Dieser Rechner prüft das nicht für jeden Kauf einzeln." },
           BN.shared.holdField()
@@ -112,7 +113,7 @@
     kpis: function (r, I) {
       return [
         { label: "Vermögen zum Ruhestand (" + r.retireYear + ")", value: F.money(r.wealthRetire), sub: "heutige Kaufkraft " + F.money(r.wealthRetireReal) },
-        { label: incTxt(I, " + ") + " decken", value: F.pct(r.incomeShare, 0), sub: "des Bedarfs im Ruhestand" + (r.loan && r.loan.pay > 0 && I.loanMode === "run" ? " samt Kreditraten" : "") },
+        { label: incTxt(I, " + ") + " decken", value: F.pct(r.incomeShare, 0), sub: "des Bedarfs im Ruhestand" + (r.loan && r.loan.pay > 0 && I.loanMode === "run" ? " samt Kreditraten" : "") + (r.totals.kv > 0 ? (r.loan && r.loan.pay > 0 && I.loanMode === "run" ? " und" : " samt") + " Krankenversicherung" : "") },
         { label: "Vermögen am Ende (" + r.endYear + ")", value: F.money(r.totals.wealthEnd), sub: "heutige Kaufkraft " + F.money(r.totals.wealthEndReal) },
         { label: "Lücke gesamt", value: F.money(r.totals.gap), sub: r.ok ? "keine Lücke" : "ab " + r.firstGap, tone: r.ok ? "good" : "bad" }
       ];
@@ -165,7 +166,7 @@
       var money = function (c) { return c.dataset.label + ": " + F.money(c.parsed.y); };
       var all = r.rows.map(function (x) { return x.year; });
       return [
-        { label: "Wer zahlt was", note: "Ruhestandsjahre ab " + r.retireYear + ", in heutiger Kaufkraft. Reihenfolge: " + incTxt(I) + ", dann ETF/Anlagen, dann Bitcoin. Rot: was fehlt." + (r.totals.loan > 0 ? (I.loanMode === "payoff" ? " Im ersten Jahr kommt die Ablösung deiner Kredite dazu." : " Laufende Kreditraten sind im Bedarf enthalten.") : "") + (rr.some(function (x) { return x.surplus > 0; }) ? " Übersteigen die Einkünfte den Bedarf, fließt der Rest ins Depot." : ""), config: {
+        { label: "Wer zahlt was", note: "Ruhestandsjahre ab " + r.retireYear + ", in heutiger Kaufkraft. Reihenfolge: " + incTxt(I) + ", dann ETF/Anlagen, dann Bitcoin. Rot: was fehlt." + (r.totals.loan > 0 ? (I.loanMode === "payoff" ? " Im ersten Jahr kommt die Ablösung deiner Kredite dazu." : " Laufende Kreditraten sind im Bedarf enthalten.") : "") + (r.totals.kv > 0 ? " Die Krankenversicherung bis zur Rente ist im Bedarf enthalten." : "") + (rr.some(function (x) { return x.surplus > 0; }) ? " Übersteigen die Einkünfte den Bedarf, fließt der Rest ins Depot." : ""), config: {
           type: "bar", data: { labels: yrs, datasets: ds },
           options: { scales: { x: { stacked: true }, y: { stacked: true, ticks: { callback: function (v) { return F.short(v); } } } }, plugins: { tooltip: { callbacks: { label: money } } } }
         } },
@@ -190,6 +191,7 @@
         BN.wealthColumn(I, r.rows, parts, function (p) { return [[((+I.btc || 0) + (I.partner ? +I.partnerBtc || 0 : 0)) * p, null], [+I.etf || 0, +I.etfReturn || 0], [+I.other || 0, +I.otherReturn || 0]]; }),
         { id: "need", label: "Bedarf", fmt: function (x) { return F.money(x.need); } },
         { id: "loan", label: "davon Kredite", short: "Kredite", fmt: function (x) { return x.loan ? F.money(x.loan) : "–"; }, def: r.totals.loan > 0 },
+        { id: "kv", label: "davon Krankenversicherung", short: "Krankenvers.", fmt: function (x) { return x.kv ? F.money(x.kv) : "–"; }, def: r.totals.kv > 0 },
         { id: "p1", label: "Rente (du)", fmt: function (x) { return F.money(x.p1); } },
         { id: "p2", label: "Rente Partner", fmt: function (x) { return F.money(x.p2); }, def: !!I.partner },
         { id: "inc2", label: "Einkommen Partner", short: "Eink. Partner", fmt: function (x) { return F.money(x.inc2); }, def: false },

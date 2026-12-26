@@ -9,18 +9,31 @@
   var isRate = function (I) { return I.calcMode !== "exit"; };
   var usesEtf = function (I) { return +I.etf > 0 || +I.etfSave > 0; };
   var perMonth = function (v) { return F.money(v) + " / Monat"; };
-  var endTxt = function (r, I) { return r.ok ? "Dein Geld reicht bis " + I.endAge + " (" + r.endYear + "), am Ende bleiben " + F.money(r.endValue) + (r.bufferOk ? "." : " – weniger als der gewünschte Puffer von " + F.money(r.bufferNeed) + ".") : "Das Geld " + lasts(r) + "."; };
+  var endTxt = function (r, I) { return r.ok ? "Dein Geld reicht bis " + (I.partner ? "ihr beide mindestens " + I.endAge + " seid" : I.endAge) + " (" + r.endYear + "), am Ende bleiben " + F.money(r.endValue) + (r.bufferOk ? "." : " – weniger als der gewünschte Puffer von " + F.money(r.bufferNeed) + ".") : "Das Geld " + lasts(r) + "."; };
 
   // Reserve = Sicherheitsfaktor und Puffer; genannt wird immer auch das Jahr ohne sie
   var reserve = function (I) { return [+I.safety > 1 ? "Bedarf × " + String(Math.round(I.safety * 100) / 100).replace(".", ",") : "", +I.bufferYears > 0 ? F.num(+I.bufferYears, 1).replace(/,0$/, "") + (+I.bufferYears === 1 ? " Jahresbedarf" : " Jahresbedarfe") + " Puffer" : ""].filter(Boolean).join(", "); };
   var yearAge = function (y, I) { return y + " (mit " + (I.age + y - cy()) + ")"; };
 
+  // Renten und Krankenversicherung, die mitgerechnet sind, für den Text beim Ergebnis
+  var pens = function (I) { return +I.pension1 > 0 || !!I.partner && +I.pension2 > 0; };
+  var kvOf = function (I) { return (+I.kv1 || 0) + (I.partner ? +I.kv2 || 0 : 0); };
+  var included = function (r, I) {
+    var a = [], y = function (two) { return Math.max(r.exitYear, BN.rente.start(I, two)); };
+    if (+I.pension1 > 0) a.push(F.money(I.pension1) + " ab " + y(false));
+    if (I.partner && +I.pension2 > 0) a.push(F.money(I.pension2) + " ab " + y(true));
+    var kv = r.totals.kv > 0 ? "Krankenversicherung bis zur Rente (" + perMonth(kvOf(I)) + (I.partner && +I.kv1 > 0 && +I.kv2 > 0 ? " für beide" : "") + ")" : "";
+    if (!a.length && !kv) return "";
+    return " Eingerechnet " + (a.length + (kv ? 1 : 0) > 1 ? "sind " : "ist ") + (a.length ? (a.length > 1 ? "die gesetzlichen Renten (" : "die gesetzliche Rente (") + a.join(" und ") + ")" : "") + (a.length && kv ? " und die " : kv ? "die " : "") + kv + ", in heutiger Kaufkraft.";
+  };
+
   BN.calcPage({
     id: "fire", title: "FIRE-Rechner", group: "Rechner",
-    lead: "Wie viel musst du sparen, um mit Bitcoin in Rente zu gehen – oder ab wann kannst du aufhören? ETF und Miete rechnest du auf Wunsch mit.",
+    lead: "Wie viel musst du sparen, um mit Bitcoin in Rente zu gehen – oder ab wann kannst du aufhören? Renten, ETF und Miete rechnest du auf Wunsch mit.",
     help: "<p><b>Benötigte Sparrate</b> (Standard): Du legst fest, mit welchem Alter du aufhörst. Der Rechner sucht die kleinste monatliche Sparrate, mit der dein Geld bis zum Planungsalter reicht (plus Puffer). <b>Frühester Ausstieg</b>: Du gibst deine Sparrate vor, der Rechner probiert jedes Jahr ab " + (BN.model.currentYear() + 1) + " und nennt das erste, das trägt. Mit Sicherheitsfaktor oder Puffer zeigt er auch das Jahr ohne diese Reserve.</p>" +
       "<p>Bis zum Ausstieg kaufst du jedes Jahr für 12 Monatsraten Bitcoin zum Kurs am 1. Januar. Vom laufenden Jahr zählen die Monate, die noch kommen, zum heutigen Kurs; die Rate dieses Monats steckt schon in deinem Bestand. Ab dem Ausstieg verkaufst du jedes Jahr am 1. Januar so viel, dass nach Steuern dein Bedarf gedeckt ist. Der Bedarf steigt mit der Inflation – ab heute (Bedarf in heutiger Kaufkraft, Standard) oder auf Wunsch erst ab Rentenbeginn (Bedarf so, wie du ihn im ersten Rentenjahr brauchst).</p>" +
       "<p>ETF und Miete sind optional. In ETFs sparst du bis zum Ausstieg weiter, das Depot wächst jedes Jahr um die angegebene Rendite. Ab dem Ausstieg senkt die Miete deinen Bedarf, dann kommt das Geld zuerst aus dem ETF-Depot und erst danach aus Bitcoin, wie im Haushaltsplan. Miete über deinem Bedarf zählt nicht als Vermögen. Mieteinnahmen vor dem Ausstieg fließen in deinen Alltag, nicht in den Plan. Auf ETF-Gewinne rechnet der Plan vereinfacht 18,46 % in Deutschland (26,375 % mit 30 % Teilfreistellung), 27,5 % in Österreich, 0 % in der Schweiz und 15 % in den USA. Der heutige Depotwert gilt dabei als Einstand: Steuer auf bisherige Gewinne, Sparerpauschbetrag und Vorabpauschale fehlen.</p>" +
+      "<p>Gesetzliche Renten senken ab dem jeweiligen Rentenalter das, was du entnehmen musst. Rente über deinem Bedarf zählt nicht als Vermögen. Die Krankenversicherung zwischen Ausstieg und Rente trägst du je Person extra ein, sie kommt bis zum Rentenalter zum Bedarf dazu, der Sicherheitsfaktor gilt auch für sie. Beide steigen mit der Inflation. Planst du mit Partner, gilt der Bedarf für euch beide, und das Geld muss reichen, bis beide das Planungsalter erreicht haben.</p>" +
       "<p>Laufende Kredite aus dem Gesamtvermögen kommen ab dem Ausstieg zum Bedarf dazu, mit Zinsbindung und Sondertilgungen, bis zur letzten Zahlung. Kreditraten steigen nicht mit der Inflation, der Sicherheitsfaktor gilt auch für sie. Auf Wunsch löst der Plan die Restschuld am 1. Januar des Ausstiegsjahres ab. Vor dem Ausstieg zahlst du die Rate aus deinem laufenden Einkommen.</p>" +
       "<p>Steuern auf Bitcoin vereinfacht: Deutschland – nach 1 Jahr Haltedauer steuerfrei, sonst Satz auf den Gewinn (Freigrenze 1.000 €); Österreich – Altbestand vor März 2021 frei, sonst 27,5 %; Schweiz – privat steuerfrei; USA – 15 % auf den Gewinn. Verkauft wird nach FIFO (älteste zuerst).</p>" +
       "<p>Im Stress-Test und im Monte Carlo bleiben Sparrate und Ausstiegsjahr so, wie sie gefunden wurden; geprüft wird, ob das Geld bis zum Planungsalter reicht. Übernimmst du einen Hebel, wechselt der Plan zu „Frühester Ausstieg“ mit festem Jahr.</p>",
@@ -32,6 +45,7 @@
         .concat([{ label: "Geld reicht bis", n: r.ok ? r.endYear : r.brokeYear - 1, better: 1, exact: true, diff: function (d) { return Math.abs(d) + (Math.abs(d) === 1 ? " Jahr " : " Jahre ") + (d > 0 ? "länger" : "kürzer"); }, fmt: function (v) { return v < r.exitYear ? "reicht nicht" : String(v); } }, end]);
     } },
     onInput: function (I, id) {
+      if (id === "partner" && I.partner && I.partnerBirthYear == null) { I.partnerBirthYear = I.birthYear; I.partnerAge = I.age; }
       if (id === "tax") I.taxRate = C.TAX[I.tax].rate;
       if (id === "tax" || id === "taxRate" && C.TAX[I.tax].etf == null) I.taxEtf = null;   // der übliche Satz folgt daraus
       if (id === "exitMode" && I.exitMode === "fixed" && !I.exitYear) { var r = C.run(Object.assign({}, I, { exitMode: "auto" })); I.exitYear = r.exitYear; }
@@ -42,6 +56,8 @@
     sentence: function (I) {
       // ETF und Miete stehen im Satz, sobald etwas davon eingetragen ist
       var more = usesEtf(I) || +I.rent > 0 ? [" Dazu kommen ", { f: "etf" }, " in ETFs" + (+I.rent > 0 ? ", " : " und "), { f: "etfSave" }, " ETF-Sparrate im Monat"].concat(+I.rent > 0 ? [" und ab dem Ausstieg ", { f: "rent" }, " Miete im Monat."] : ["."]) : [];
+      // ebenso die gesetzlichen Renten
+      if (pens(I)) more = [" Ab ", { f: "pensionAge1" }, " bekomme ich ", { f: "pension1" }, " gesetzliche Rente im Monat"].concat(I.partner ? [", mein Partner (Jahrgang ", { f: "partnerBirthYear" }, ") ab ", { f: "pensionAge2" }, " ", { f: "pension2" }, "."] : ["."]).concat(more);
       var kk = I.needBase === "today" ? " (heutige Kaufkraft)" : "";
       if (isRate(I)) return ["Ich bin Jahrgang ", { f: "birthYear" }, " (" + I.age + " Jahre), habe ", { f: "btc" }, " und will mit ", { f: "retireAge" }, " in Rente. Dann brauche ich ", { f: "needMonthly" }, " netto im Monat" + kk + ", geplant bis ", { f: "endAge" }, "."].concat(more);
       return ["Ich bin Jahrgang ", { f: "birthYear" }, " (" + I.age + " Jahre), habe ", { f: "btc" }, " und spare jeden Monat ", { f: "saveRate" }, " in Bitcoin. Wenn ich aufhöre, brauche ich ", { f: "needMonthly" }, " netto im Monat" + kk + ", geplant bis ", { f: "endAge" }, "."].concat(more);
@@ -69,6 +85,17 @@
           { id: "rent", mine: true, label: "Mieteinnahmen netto pro Monat", type: "money", min: 0, help: "Heutiger Betrag nach Kosten und Steuern. Zählt ab dem Ausstieg." },
           { id: "rentIndex", label: "Miete steigt mit der Inflation", type: "check" }
         ] },
+        { label: "Gesetzliche Renten", inSimple: true, open: false, sub: function (I) { return pens(I) ? F.money((+I.pension1 || 0) + (I.partner ? +I.pension2 || 0 : 0)) + " im Monat" : "nicht mitgerechnet"; }, items: [
+          { id: "pension1", label: "Deine Rente pro Monat (heutige Kaufkraft)", type: "money", min: 0, help: BN.PENSION_HELP },
+          { id: "pensionAge1", label: "Rente ab Alter", type: "num", min: 50, max: 80 },
+          { id: "partner", label: "Mit Partner planen", type: "check", note: function (I) { return I.partner ? "Der Bedarf gilt für euch beide." : null; } },
+          { id: "partnerBirthYear", label: "Geburtsjahr Partner", type: "year", min: cy() - 100, max: cy() - 18, show: function (I) { return I.partner; } },
+          { id: "pension2", label: "Rente Partner pro Monat (heutige Kaufkraft)", type: "money", min: 0, show: function (I) { return I.partner; } },
+          { id: "pensionAge2", label: "Rente Partner ab Alter", type: "num", min: 50, max: 80, show: function (I) { return I.partner; } },
+          { id: "taxIncome", label: "Abzug auf Renten", type: "pct", dec: 1, min: 0, max: 60, show: pens, help: "Pauschal für Steuern und Sozialabgaben. 0 %, wenn du die Renten schon nach Abzügen eingetragen hast." },
+          { id: "pensionIndex", label: "Renten steigen mit der Inflation", type: "check", show: pens }
+        ] },
+        BN.kvFields("Ausstieg"),
         BN.loanFields("Ausstieg"),
         Object.assign(BN.modelFields(), { inSimple: true }),
         { label: "Sicherheit", inSimple: true, open: false, sub: function (I) { return (+I.safety > 1 ? "Bedarf × " + F.num(+I.safety, 2) + " · " : "") + (I.bufferYears > 0 ? F.num(I.bufferYears, 0) + " Jahresbedarfe Puffer" : "kein Puffer") + (I.floorCheck ? " · auch am unteren Band" : ""); }, items: [
@@ -97,34 +124,35 @@
         return (r.btcAtRetire != null ? "Bei Renteneintritt " + r.exitYear + " (mit " + r.exitAge + ") hast du " + F.btc(r.btcAtRetire) + (r.etfAtRetire > 0 ? " und " + F.money(r.etfAtRetire) + " in ETFs, zusammen " + F.money(r.valueAtRetire) : " im Wert von " + F.money(r.valueAtRetire)) + ". " : "") +
           "Dein Einkommen im ersten Rentenjahr: " + F.money(r.firstNeed) + " (" + perMonth(r.firstNeed / 12) + ")" + (I.inflation > 0 ? ", danach +" + F.num(I.inflation, 1) + " % pro Jahr" : "") + ". ";
       };
+      var inc = included(r, I);
       if (r.mode === "rate") {
         if (!r.rateFound) {
           var t0 = r.exitYear <= cy() + 1 ? "Du willst sofort aufhören – dann bleibt keine Zeit zum Sparen. " : "Selbst mit sehr hoher Sparrate reicht es nicht. ";
-          return { value: "Nicht erreichbar", label: "mit Rente mit " + r.exitAge, tone: "bad", text: t0 + "Ohne weiteres Sparen: " + endTxt(r, I) + " Später in Rente, weniger Bedarf oder ein früheres Planungsende helfen." };
+          return { value: "Nicht erreichbar", label: "mit Rente mit " + r.exitAge, tone: "bad", text: t0 + "Ohne weiteres Sparen: " + endTxt(r, I) + inc + " Später in Rente, weniger Bedarf oder ein früheres Planungsende helfen." };
         }
-        if (r.needRate === 0) return { value: perMonth(0), label: +I.etfSave > 0 ? "Du musst nichts mehr in Bitcoin sparen" : "Du musst nichts mehr sparen", tone: "good", text: retireTxt() + endTxt(r, I) };
+        if (r.needRate === 0) return { value: perMonth(0), label: +I.etfSave > 0 ? "Du musst nichts mehr in Bitcoin sparen" : "Du musst nichts mehr sparen", tone: "good", text: retireTxt() + endTxt(r, I) + inc };
         return { value: perMonth(r.needRate), label: "benötigte Sparrate bis zur Rente mit " + r.exitAge + " (" + r.exitYear + ")", tone: r.bufferOk ? "good" : "warn",
-          text: "So viel musst du ab " + (BN.calc.haushalt.restMonths() > 0 ? "nächstem Monat" : cy() + 1) + " jeden Monat in Bitcoin sparen" + (I.saveIncrease > 0 ? " (jährlich +" + F.num(I.saveIncrease, 1) + " %)" : "") + (+I.etfSave > 0 ? ", zusätzlich zu " + perMonth(+I.etfSave) + " in ETFs" : "") + ". " + retireTxt() + endTxt(r, I) };
+          text: "So viel musst du ab " + (BN.calc.haushalt.restMonths() > 0 ? "nächstem Monat" : cy() + 1) + " jeden Monat in Bitcoin sparen" + (I.saveIncrease > 0 ? " (jährlich +" + F.num(I.saveIncrease, 1) + " %)" : "") + (+I.etfSave > 0 ? ", zusätzlich zu " + perMonth(+I.etfSave) + " in ETFs" : "") + ". " + retireTxt() + endTxt(r, I) + inc };
       }
       if (r.auto && !r.found) {
         var t = "Mit diesen Angaben reicht kein Ausstiegsjahr bis zum Planungsalter. ";
         t += r.brokeYear ? "Hörst du mit " + r.exitAge + " (" + r.exitYear + ") auf, " + lasts(r).replace("reicht", "reicht das Geld") + "." :
           "Hörst du mit " + r.exitAge + " (" + r.exitYear + ") auf, reicht das Geld zwar, aber der Puffer von " + F.money(r.bufferNeed) + " am Ende fehlt.";
         if (r.noReserve && r.noReserve.year != null) t += " Ohne Reserve (" + reserve(I) + ") ginge es ab " + yearAge(r.noReserve.year, I) + ".";
-        t += " Mehr sparen, weniger Bedarf oder ein späteres Planungsziel helfen.";
+        t += inc + " Mehr sparen, weniger Bedarf oder ein späteres Planungsziel helfen.";
         return { value: "Noch nicht", label: "kein tragfähiges Ausstiegsjahr", tone: "bad", text: t };
       }
       var now = r.exitYear <= cy() + 1;
       var head = now ? "Du kannst schon " + r.exitYear + " (mit " + r.exitAge + ") aufhören" : "Du kannst ab " + r.exitYear + " (mit " + r.exitAge + ") aufhören";
       var txt = (r.noReserve ? "Frühestes tragfähiges Jahr mit Reserve (" + reserve(I) + "). " + (r.noReserve.year < r.exitYear ? "Ohne Reserve ginge es schon ab " + yearAge(r.noReserve.year, I) + ". " : "Ohne Reserve wäre es dasselbe Jahr. ") : r.auto ? "Frühestes tragfähiges Jahr. " : "Von dir festgelegtes Ausstiegsjahr. ") + retireTxt();
-      if (!r.ok) return { value: r.exitYear + " · " + r.exitAge, label: head.replace("Du kannst", "Geplant:"), tone: "bad", text: txt + "Aber: " + endTxt(r, I) };
-      return { value: r.exitYear + " · " + r.exitAge, label: head, tone: r.bufferOk ? "good" : "warn", text: txt + endTxt(r, I) };
+      if (!r.ok) return { value: r.exitYear + " · " + r.exitAge, label: head.replace("Du kannst", "Geplant:"), tone: "bad", text: txt + "Aber: " + endTxt(r, I) + inc };
+      return { value: r.exitYear + " · " + r.exitAge, label: head, tone: r.bufferOk ? "good" : "warn", text: txt + endTxt(r, I) + inc };
     },
     kpis: function (r, I) {
       var ys = r.exitYear - cy() - 1;
       var end = { label: "Am Ende (" + I.endAge + ")", value: r.ok ? F.money(r.endValue) : (r.brokeYear <= r.exitYear ? "reicht nicht" : "reicht bis " + (r.brokeYear - 1)), sub: r.ok ? "≈ " + F.short(r.endValueReal) + " in heutiger Kaufkraft · Puffer " + (r.bufferOk ? "erfüllt" : "verfehlt") : "Lücke " + F.money(r.short), tone: r.ok ? (r.bufferOk ? "good" : "warn") : "bad" };
       var atRet = { label: "Portfoliowert bei Rentenbeginn", value: r.valueAtRetire != null ? F.money(r.valueAtRetire) : "–", sub: r.btcAtRetire != null ? F.btc(r.btcAtRetire) + (r.etfAtRetire > 0 ? " + ETF " + F.short(r.etfAtRetire) : "") + " (Kurs " + (r.exitYear - 1) + ")" : "" };
-      var income = { label: "Jahreseinkommen", value: F.money(r.firstNeed), sub: "im ersten Rentenjahr" + (r.totals.loan > 0 ? " ohne Kredite" : "") + (I.inflation > 0 ? ", danach +" + F.num(I.inflation, 1) + " %/Jahr" : "") };
+      var income = { label: "Jahreseinkommen", value: F.money(r.firstNeed), sub: "im ersten Rentenjahr" + (r.totals.loan > 0 ? " ohne Kredite" + (r.totals.kv > 0 ? " und Krankenversicherung" : "") : r.totals.kv > 0 ? " ohne Krankenversicherung" : "") + (I.inflation > 0 ? ", danach +" + F.num(I.inflation, 1) + " %/Jahr" : "") };
       if (r.mode === "rate") return [
         { label: "Benötigte Sparrate", value: r.rateFound ? perMonth(r.needRate) : "nicht erreichbar", sub: ys <= 0 ? "keine Sparjahre" : ys + (ys === 1 ? " Jahr" : " Jahre") + " bis " + (r.exitYear - 1) + ", gesamt " + F.money(r.totals.saved), tone: r.rateFound ? null : "bad" },
         atRet, income, end
@@ -219,6 +247,8 @@
       ], r.totals.savedEtf > 0 ? [{ id: "savedEtf", label: "Gespart ETF", fmt: function (x) { return x.savedEtf ? F.money(x.savedEtf) : "–"; } }] : [], [
         { id: "need", label: "Bedarf", fmt: function (x) { return x.need ? F.money(x.need) : "–"; }, def: false },
         { id: "loan", label: "davon Kredite", short: "Kredite", fmt: function (x) { return x.loan ? F.money(x.loan) : "–"; }, def: r.totals.loan > 0 },
+        { id: "kv", label: "davon Krankenversicherung", short: "Krankenvers.", fmt: function (x) { return x.kv ? F.money(x.kv) : "–"; }, def: r.totals.kv > 0 },
+        { id: "pension", label: "Gesetzliche Renten", short: "Renten", fmt: function (x) { return x.pension ? F.money(x.pension) : "–"; }, def: r.totals.pension > 0 },
         { id: "target", label: "Entnahme netto (Soll)", short: "Netto (Soll)", fmt: function (x) { return x.target ? F.money(x.target) : "–"; }, def: false },
         { id: "rent", label: "Miete", fmt: function (x) { return x.rent ? F.money(x.rent) : "–"; }, def: +I.rent > 0 },
         { id: "gross", label: "Verkauf brutto", short: "Brutto", fmt: function (x) { return x.gross ? F.money(x.gross) : "–"; } },

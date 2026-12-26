@@ -234,6 +234,22 @@ const ids = l => (l || []).map(x => x.id).join();
     ok(SH.values().hold === true && SH.hold() && load("fire").hold === true, "Haltefrist gilt als Standard"); SH.push("fire", "hold", { hold: false, tax: "DE" });
     ok(!SH.hold() && !SH.hold("DE") && SH.hold("AT") && load("haushalt").hold === false, "Haltefrist aus: gilt für alle, nicht für Österreich");
     B.store.set("in:fire", { hold: true }); B.store.set("plan:fire", "a"); ok(SH.differs("fire", load("fire")).includes("hold"), "Plan mit Haltefrist wird gemeldet"); SH.set({ hold: true });
+    // Seit 1.45 gemeinsam: Renten und Krankenversicherung kommen einmalig aus dem Haushaltsplan in den FIRE-Rechner, geöffnete Pläne bleiben
+    {
+      const pf = { pension1: 0, pensionAge1: 67, kv1: 0, partner: false, partnerBirthYear: null, pension2: 0, pensionAge2: 67, kv2: 0, taxIncome: 0, pensionIndex: true };
+      Object.assign(B.calc.fire.DEFAULTS, pf); Object.assign(B.calc.haushalt.DEFAULTS, pf, { pension1: 1400 });
+      const hh = { pension1: 1500, pensionAge1: 67, partner: true, partnerBirthYear: 1981, pension2: 1000, pensionAge2: 66, taxIncome: 0, pensionIndex: true }, seen = { on: true, v: { model: "floor" }, keeps: true, all: true, open: { need: 1 }, ownV: {} };
+      const fresh = () => { ["fire", "haushalt"].forEach(id => { B.store.del("in:" + id); B.store.del("plan:" + id); }); B.store.set("shared:assumptions", clone(seen)); };
+      fresh(); B.store.set("in:haushalt", clone(hh)); B.store.set("in:fire", { model: "floor" }); let F = load("fire");
+      ok(F.pension1 === 1500 && F.partner === true && F.partnerBirthYear === 1981 && F.pension2 === 1000 && F.pensionAge2 === 66 && F.kv1 === 0, "Renten aus dem Haushaltsplan gelten im FIRE-Rechner", F);
+      ok(SH.get().open.need === 1 && SH.values().model === "floor", "übrige Annahmen bleiben beim Nachtragen", SH.get());
+      fresh(); B.store.set("in:haushalt", clone(hh)); B.store.set("in:fire", { model: "floor" }); B.store.set("plan:fire", "a"); F = load("fire");
+      ok(F.pension1 === 0 && !F.partner, "geöffneter FIRE-Plan rechnet weiter ohne Renten", F);
+      ok(["pension1", "partner"].every(k => SH.differs("fire", F).includes(k)) && SH.others().some(x => x.id === "fire" && x.keys.includes("pension1")), "Abweichung wird gemeldet", SH.differs("fire", F));
+      F = SH.take("fire", F, SH.differs("fire", F)); ok(F.pension2 === 1000 && F.pensionAge2 === 66 && F.partnerBirthYear === 1981 && !SH.differs("fire", F).some(k => SH.RENTE.includes(k)), "Übernehmen nimmt alle Angaben zum Partner mit", F);
+      fresh(); F = load("fire"); ok(F.pension1 === 0 && !("pension1" in SH.values()), "ohne Haushaltsplan keine Beispielrente im FIRE-Rechner", F);
+      F.kv1 = 282; SH.push("fire", "kv1", F); ok(load("haushalt").kv1 === 282, "Krankenversicherung gilt in beiden Rechnern"); SH.reset(); ok(SH.values().kv1 === 282, "Zurücksetzen behält persönliche Angaben");
+    }
     B.calc = D0; if (sa) B.store.set("shared:assumptions", sa); else B.store.del("shared:assumptions");
     for (const id in keep) [["in:", 0], ["plan:", 1]].forEach(([p, i]) => keep[id][i] != null ? B.store.set(p + id, keep[id][i]) : B.store.del(p + id));
   }

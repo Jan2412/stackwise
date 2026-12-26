@@ -6,7 +6,7 @@
 const vm = require("vm"), fs = require("fs"), path = require("path");
 
 const APP = path.join(__dirname, "..", "app");
-const FILES = ["data/prices.js", "data/market.js", "data/chronik.js", "data/bip39.js", "js/core/model.js", "js/core/sim.js", "js/core/market.js",
+const FILES = ["data/prices.js", "data/market.js", "data/chronik.js", "data/bip39.js", "js/core/model.js", "js/core/rente.js", "js/core/sim.js", "js/core/market.js",
   "js/core/indicators.js", "js/core/analysis.js", "js/core/toolcalc.js", "js/core/ledger.js", "js/core/csvimport.js",
   "js/calc/bbd.js", "js/calc/dca.js", "js/calc/fire.js", "js/calc/entnahme.js", "js/calc/haushalt.js", "js/calc/smartdca.js", "js/core/vermoegen.js", "js/core/kredit.js", "js/core/anlageplan.js", "js/core/prognose.js", "js/core/rendite.js", "js/core/etfsteuer.js", "js/core/plantarget.js", "js/core/calcpage.js", "js/core/pdf.js", "js/core/notfall.js"];
 
@@ -733,6 +733,31 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
   near(P.yearly(rows, "own", T, 2), (1 + P.yearly(rows, "own", T) / 100) / 1.02 * 100 - 100, 1e-9, "Ausblick: Rendite nach Inflation");
   near(P.yearly(rows, "flat", T, 2), 100 / 1.02 - 100, 1e-9, "Ausblick: gleicher Kurs verliert die Inflation");
   ok(m.label("own", 7.5).includes("7,5") && m.label("floor") === "Unteres Band", "Name des Kursmodells", m.label("own", 7.5));
+}
+
+// ---------------------------------------------------------------- Gesetzliche Renten und Krankenversicherung (core/rente.js)
+{
+  const cy = m.currentYear(), HH = BN.calc.haushalt, FI = BN.calc.fire, two = { birthYear: 1985, partner: true, partnerBirthYear: 1981, pension1: 1500, pension2: 1000, kv1: 300, kv2: 250, inflation: 2 };
+  const base = Object.assign({ model: "own", ownReturn: 4, etf: 1200000, etfSave: 0, etfReturn: 4, btc: 0, rent: 0, taxEtf: 0 }, two);
+  const h = HH.run(Object.assign({}, base, { btcSave: 0, other: 0, retireAge: 2036 - 1985, need: 4000, planAge: 90 }));
+  const f = FI.run(Object.assign({}, base, { calcMode: "exit", exitMode: "fixed", exitYear: 2036, saveRate: 0, needMonthly: 4000, endAge: 90 }));
+  const at = (r, y) => r.rows.find(x => x.year === y), D = y => 12 * Math.pow(1.02, y - cy);
+  ok(at(h, 2035).kv === 0 && at(f, 2035).kv === 0, "Krankenversicherung erst ab dem Ruhestand");
+  [[2036, 550, 0], [2047, 550, 0], [2048, 300, 1000], [2051, 300, 1000], [2052, 0, 2500], [2060, 0, 2500]].forEach(([y, kv, p]) => {
+    near(at(h, y).kv + 1, kv * D(y) + 1, 1e-9, "Haushaltsplan: Krankenversicherung " + y); near(at(f, y).kv + 1, kv * D(y) + 1, 1e-9, "FIRE: Krankenversicherung " + y);
+    near(at(h, y).p1 + at(h, y).p2 + 1, p * D(y) + 1, 1e-9, "Haushaltsplan: Renten " + y); near(at(f, y).pension + 1, p * D(y) + 1, 1e-9, "FIRE: Renten " + y);
+    near(at(f, y).need, at(h, y).need, 1e-9, "Gleicher Bedarf in beiden Rechnern " + y);
+    near(at(f, y).target, (4000 + kv - p) * D(y), 1e-9, "FIRE: Entnahme nach Renten " + y);
+  });
+  ok(f.endYear === h.endYear && f.endYear === 1985 + 90, "Beide rechnen bis zum selben Jahr", [f.endYear, h.endYear]);
+  ok(FI.run(Object.assign({}, f.input, { partnerBirthYear: 1990 })).endYear === 1990 + 90, "FIRE: bis auch der jüngere Partner das Planungsalter erreicht");
+  const X = o => FI.run(Object.assign({}, base, { calcMode: "exit", saveRate: 0, etf: 700000, needMonthly: 4000, endAge: 90, etfSave: 2000 }, o)).exitYear, none = X({ pension1: 0, pension2: 0, kv1: 0, kv2: 0 }), pen = X({ kv1: 0, kv2: 0 }), all = X({});
+  ok(pen < none && all > pen && all <= none, "FIRE: Renten ziehen den Ausstieg vor, Krankenversicherung schiebt ihn zurück", [none, pen, all]);
+  ok(FI.run({ kv1: 300, btc: 0 }).needRate > FI.run({ btc: 0 }).needRate && FI.run({ pension1: 1000, btc: 0 }).needRate < FI.run({ btc: 0 }).needRate, "FIRE: Sparrate folgt Rente und Krankenversicherung");
+  const s = o => FI.run(Object.assign({ btc: 0, partner: false, pension1: 0, kv1: 0 }, o)); ok(s({ pension2: 900, kv2: 300 }).needRate === s({}).needRate, "Ohne Partner zählen dessen Angaben nicht");
+  near(at(FI.run(Object.assign({}, f.input, { taxIncome: 10, pensionIndex: false })), 2052).pension, 2500 * 12 * 0.9, 1e-9, "FIRE: Abzug auf Renten, ohne Anstieg");
+  const rich = FI.run(Object.assign({}, f.input, { pension1: 9000, rent: 500 })), rr = at(rich, 2055); ok(rr.target === 0 && rr.rent === 0 && Math.abs(rr.pension - rr.need) < 1e-6, "Rente über dem Bedarf: keine Entnahme", rr);
+  ok(BN.rente.GKV.of(1376.67) === 282 && BN.rente.GKV.of(6375) === 1307 && BN.rente.GKV.of(1376.67, true) === 295, "Mindest- und Höchstbeitrag 2027");
 }
 
 // ---------------------------------------------------------------- Rendite Jahr für Jahr

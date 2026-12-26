@@ -1,3 +1,11 @@
+## 1.45.0
+
+- FIRE-Rechner: Gesetzliche Renten zählen jetzt mit, für dich und auf Wunsch für deinen Partner, jeweils ab dem eigenen Rentenalter. Hast du im Haushaltsplan schon Renten eingetragen, übernimmt der FIRE-Rechner sie. Der früheste Ausstieg kann dadurch früher liegen. Mit Partner muss das Geld reichen, bis beide das Planungsalter erreicht haben, wie im Haushaltsplan.
+- FIRE-Rechner und Haushaltsplan: Neu ist die Krankenversicherung bis zur Rente, je Person ein eigener Beitrag. Er kommt vom Ruhestand bis zum jeweiligen Rentenalter zum Bedarf dazu. Steckt der Beitrag schon in deinem Bedarf, zieh ihn dort ab, sonst zählt er doppelt. Zunächst steht überall 0, an deinem Haushaltsplan ändert sich also nichts.
+- Als Anhaltspunkt lässt sich der Mindestbeitrag 2027 für freiwillig gesetzlich Versicherte einsetzen, rund 282 € im Monat. Je nach Einkünften ist es mehr, höchstens rund 1.307 €.
+- Meine Daten: Renten, Rentenalter, Partner und Krankenversicherung gehören jetzt zu den gemeinsamen Annahmen.
+- Gespeicherte Pläne behalten ihre Werte. Ein geöffneter FIRE-Plan rechnet weiter ohne Renten, bis du sie übernimmst. Beim Ergebnis steht, was abweicht.
+
 ## 1.44.0
 
 - Steuersatz für Bitcoin: Jetzt steht dabei, wofür er gilt. In Deutschland zählt er nur für Bitcoin, die du innerhalb eines Jahres nach dem Kauf verkaufst, und zwar dein persönlicher Einkommensteuersatz. Länger gehaltene bleiben steuerfrei, so rechnete Stackwise schon bisher.

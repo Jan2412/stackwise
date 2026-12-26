@@ -61,6 +61,25 @@
       options: [{ v: "run", l: "Rate weiterzahlen" }, { v: "payoff", l: "Zum " + word + " ablösen" }, { v: "off", l: "Nicht mitrechnen" }] }] };
   };
 
+  /* Krankenversicherung zwischen Ruhestand und Rente, je Person (core/rente.js). Der Vorschlag ist nur der Mindestbeitrag
+     für freiwillig gesetzlich Versicherte, gerechnet wird mit der Eingabe. */
+  BN.kvFields = function (word) {
+    var G = BN.rente.GKV, eur = function (v) { return F().num(v, 0) + "\u00a0€"; }, hint = "Kommt zum Bedarf dazu. Steckt der Beitrag schon in deinem Bedarf, zieh ihn dort ab, sonst zählt er doppelt.";
+    var help = "Kranken- und Pflegeversicherung, die du ab dem " + word + " bis zu deinem Rentenalter selbst zahlst, in heutiger Kaufkraft. Freiwillig gesetzlich Versicherte zahlen " + G.year + " mindestens rund " + eur(G.of(G.min)) + " und höchstens rund " + eur(G.of(G.max)) + " im Monat (ohne Kinder " + eur(G.of(G.min, true)) + " bis " + eur(G.of(G.max, true)) + ", durchschnittlicher Zusatzbeitrag). Dazwischen sind es rund " + F().num(G.rate, 1) + "\u00a0% der Einkünfte. Zinsen, Dividenden, Gewinne aus ETF-Verkäufen und Mieteinnahmen zählen mit. Bist du privat versichert, trag deinen eigenen Beitrag ein.";
+    var help2 = "Wer selbst höchstens " + eur(G.family) + " Einkünfte im Monat hat (" + G.year + "), kann beim gesetzlich versicherten Ehepartner mitversichert sein. Dann bleibt das Feld auf 0. Ab 2028 kostet das meist einen Zuschlag.";
+    var item = function (id, label, age, help, show) {
+      return { id: id, label: label, type: "money", min: 0, show: show, help: help, note: function (I) { return +I[id] > 0 ? "Läuft bis zum Rentenalter " + I[age] + ". " + hint : "0 heißt: Der Beitrag steckt schon im Bedarf oder fehlt im Plan."; },
+        extra: function (I, set) {
+          var x = Math.round(G.of(G.min) * BN.model.fx(BN.state.cur) / BN.model.fx("EUR")); if (+I[id] > 0 || !BN.shared.isDE(I)) return null;
+          return h("button", { type: "button", class: "mine", onclick: function () { set(id, x); } }, ["Mindestbeitrag " + G.year + " einsetzen: " + F().money(x)]);
+        } };
+    };
+    return { label: "Krankenversicherung bis zur Rente", inSimple: true, open: false, sub: function (I) { var v = (+I.kv1 || 0) + (I.partner ? +I.kv2 || 0 : 0); return v > 0 ? F().money(v) + " im Monat" : "nicht extra eingerechnet"; }, items: [
+      item("kv1", "Dein Beitrag pro Monat", "pensionAge1", help), item("kv2", "Beitrag Partner pro Monat", "pensionAge2", help2, function (I) { return !!I.partner; })] };
+  };
+  // Gesetzliche Renten: gemeint ist der Betrag, der auf dem Konto ankommt
+  BN.PENSION_HELP = "Der Betrag, der auf dem Konto ankommt, in heutiger Kaufkraft. Von der gesetzlichen Rente gehen für pflichtversicherte Rentner rund 12 bis 13\u00a0% für Kranken- und Pflegeversicherung ab, dazu je nach Einkommen Steuer. Trägst du den Betrag vor Abzügen ein, stell unten einen „Abzug auf Renten“ ein. Die Hochrechnung in der Renteninformation nimmt an, dass du bis zum Rentenalter weiter einzahlst. Hörst du früher auf, ist die Rente kleiner.";
+
   BN.calcPage = function (cfg) {
     BN.page(cfg.id, {
       title: cfg.title, group: cfg.group || "Rechner", pro: cfg.pro, nav: cfg.nav,
@@ -72,7 +91,7 @@
      Ändert man sie in einem Rechner oder unter „Meine Daten“, übernehmen die anderen sie beim nächsten Öffnen. Ein geöffneter Plan behält alle seine
      Werte, jede Abweichung steht beim Ergebnis und unter „Meine Daten“ (differs, others).
      Gespeichert wird { on, v: festgelegte Werte, own: Rechner mit eigener Inflation aus 1.42, ownV: ebenso Angaben im Altersvorsorge-Vergleich,
-     all: einmal abgeglichen (settle), open: Angaben, bei denen die Rechner dabei verschiedene Werte hatten }. */
+     all, rente: einmal abgeglichen (settle), open: Angaben, bei denen die Rechner dabei verschiedene Werte hatten }. */
   var SHARED = {
     model: { label: "Kursmodell", ids: { dca: "model", fire: "model", bbd: "model", entnahme: "model", haushalt: "model" } },
     ownReturn: { label: "Eigene Rendite", ids: { dca: "ownReturn", fire: "ownReturn", bbd: "ownReturn", entnahme: "ownReturn", haushalt: "ownReturn" } },
@@ -86,20 +105,43 @@
     etfTax: { label: "ETF-Steuer", ids: { dca: "taxEtf", fire: "taxEtf", haushalt: "taxEtf" } },
     birthYear: { label: "Geburtsjahr", ids: { fire: "birthYear", haushalt: "birthYear" } },
     planAge: { label: "Planungsalter", ids: { fire: "endAge", haushalt: "planAge" } },
-    need: { label: "Bedarf im Monat", ids: { fire: "needMonthly", haushalt: "need", entnahme: "need" }, times: { entnahme: 12 } }   // im Entnahmeplan pro Jahr
+    need: { label: "Bedarf im Monat", ids: { fire: "needMonthly", haushalt: "need", entnahme: "need" }, times: { entnahme: 12 } },   // im Entnahmeplan pro Jahr
+    pension1: { label: "Deine Rente im Monat", ids: { fire: "pension1", haushalt: "pension1" } },
+    pensionAge1: { label: "Deine Rente ab Alter", ids: { fire: "pensionAge1", haushalt: "pensionAge1" } },
+    kv1: { label: "Deine Krankenversicherung bis zur Rente", ids: { fire: "kv1", haushalt: "kv1" } },
+    partner: { label: "Mit Partner planen", ids: { fire: "partner", haushalt: "partner" } },
+    partnerBirthYear: { label: "Geburtsjahr Partner", ids: { fire: "partnerBirthYear", haushalt: "partnerBirthYear" } },
+    pension2: { label: "Rente Partner im Monat", ids: { fire: "pension2", haushalt: "pension2" } },
+    pensionAge2: { label: "Rente Partner ab Alter", ids: { fire: "pensionAge2", haushalt: "pensionAge2" } },
+    kv2: { label: "Krankenversicherung Partner bis zur Rente", ids: { fire: "kv2", haushalt: "kv2" } },
+    taxIncome: { label: "Abzug auf Renten", ids: { fire: "taxIncome", haushalt: "taxIncome" } },
+    pensionIndex: { label: "Renten steigen mit der Inflation", ids: { fire: "pensionIndex", haushalt: "pensionIndex" } }
   };
+  // Seit 1.45 gemeinsam. Bis dahin kannte sie nur der Haushaltsplan, von dort kommen sie beim ersten Mal (settle)
+  var RENTE = ["pension1", "pensionAge1", "kv1", "partner", "partnerBirthYear", "pension2", "pensionAge2", "kv2", "taxIncome", "pensionIndex"];
+  var OF_PARTNER = ["partnerBirthYear", "pension2", "pensionAge2", "kv2"];
+  // Angaben, die nur zusammen einen Sinn ergeben, auch zusammen übernehmen
+  function together(keys) {
+    var out = keys.slice(), add = function (k) { if (out.indexOf(k) < 0) out.push(k); };
+    if (out.indexOf("partner") >= 0) OF_PARTNER.forEach(add);
+    if (["pension1", "pension2", "kv1", "kv2"].some(function (k) { return out.indexOf(k) >= 0; })) ["pensionAge1", "pensionAge2", "taxIncome", "pensionIndex"].forEach(add);
+    return out;
+  }
   // Dieselben Angaben im Altersvorsorge-Vergleich ("vergleich:in"); Inflation und ETF-Rendite regelt die Seite selbst
   var VFIELD = { model: "model", ownReturn: "ownReturn", fromToday: "fromToday", taxCountry: "country" };
-  // Standard, solange nichts festgelegt ist. Geburtsjahr, Planungsalter und Bedarf haben keinen, bis dahin gelten die Beispielwerte der Rechner
-  var STD = { model: "cycle", ownReturn: 8, fromToday: false, custom: null, taxCountry: "DE", hold: true, etfReturn: 5 }, PERSONAL = ["birthYear", "planAge", "need"];
+  // Standard, solange nichts festgelegt ist. Persönliches (PERSONAL) hat keinen, bis dahin gelten die Beispielwerte der Rechner
+  var STD = { model: "cycle", ownReturn: 8, fromToday: false, custom: null, taxCountry: "DE", hold: true, etfReturn: 5 }, PERSONAL = ["birthYear", "planAge", "need"].concat(RENTE);
   function taxOf(c) { var T = BN.calc && BN.calc.fire && BN.calc.fire.TAX; return T && T[c] ? T[c].rate : 26; }
   var busy = false;   // während des Abgleichs
+  function yes(x) { return x ? "ja" : "nein"; }
+  function money(x) { return F().money(+x || 0); }
   var SHOW = {
     model: function (x) { return BN.model.label(x); },
     fromToday: function (x) { return x ? "an" : "aus"; }, hold: function (x) { return x === false ? "entfällt" : "gilt"; },
     custom: function (x) { return x ? "an (Faktor " + F().num(x.factor || 1, 2) + ")" : "aus"; },
     taxCountry: function (x) { var t = BN.calc.fire.TAX[x]; return t ? t.label : x; },
-    etfTax: function (x) { return F().num(+x, dec(x, 2)) + "\u00a0%"; }, birthYear: String, planAge: String, need: function (x) { return F().money(x); }
+    etfTax: function (x) { return F().num(+x, dec(x, 2)) + "\u00a0%"; }, birthYear: String, planAge: String, need: function (x) { return F().money(x); },
+    partner: yes, pensionIndex: yes, partnerBirthYear: String, pensionAge1: String, pensionAge2: String, pension1: money, pension2: money, kv1: money, kv2: money
   };
   function copy(x) { return x && typeof x === "object" ? JSON.parse(JSON.stringify(x)) : x; }
   // Zählt die Angabe bei diesen Eingaben? Ein Bedarf in Kaufkraft eines späteren Jahres ist ein anderer Betrag
@@ -110,6 +152,11 @@
     if (k === "ownReturn") return I.model === "own";
     if (k === "fromToday") return I.model !== "own";
     if (k === "hold") return BN.shared.isDE(I);
+    if (OF_PARTNER.indexOf(k) >= 0 && !I.partner) return false;
+    if (k === "partnerBirthYear") return I[k] != null;
+    if (k === "pensionAge1") return +I.pension1 > 0 || +I.kv1 > 0;
+    if (k === "pensionAge2") return +I.pension2 > 0 || +I.kv2 > 0;
+    if (k === "pensionIndex" || k === "taxIncome") return +I.pension1 > 0 || !!I.partner && +I.pension2 > 0 || k === "taxIncome" && "retireAge" in I && !("needMonthly" in I) && +I.rent > 0;   // im Haushaltsplan auch auf die Miete
     if (k === "taxRate") return (I.tax || I.country) !== "CH";
     return true;
   }
@@ -132,6 +179,7 @@
   BN.shared = {
     FIELDS: SHARED,
     counts: counts,
+    RENTE: RENTE,
     fillTax: fillTax,
     // Rechnen diese Eingaben mit deutschen Regeln? Ohne eigenes Land gilt das gemeinsame
     isDE: function (I) { return (I.tax || I.country || this.on() && this.values().taxCountry || "DE") === "DE"; },
@@ -177,20 +225,21 @@
     /* Bis 1.42 galt eine Angabe je Rechner, solange niemand sie festgelegt hatte. Einmaliger Abgleich: Rechnen alle gleich, ist das der gemeinsame
        Wert. Sind sie verschieden, bleibt jeder bei seinem, bis unter „Meine Daten“ einer für alle gewählt ist. */
     settle: function () {
-      var g = this.get(), me = this, W = BN.store.get("vergleich:in", null); if (busy || g.all || g.on === false || !BN.calc || !BN.calc.fire) return;
+      var g = this.get(), me = this, W = BN.store.get("vergleich:in", null); if (busy || g.all && g.rente || g.on === false || !BN.calc || !BN.calc.fire) return;
       busy = true;
       try {
-        g.v = Object.assign({}, g.v); g.open = {}; g.ownV = {};
-        Object.keys(SHARED).forEach(function (k) {
+        var first = !g.all;   // sonst fehlen nur noch die Angaben zu Rente und Krankenversicherung
+        g.v = Object.assign({}, g.v); if (first) { g.open = {}; g.ownV = {}; } else g.open = Object.assign({}, g.open);
+        (first ? Object.keys(SHARED) : RENTE).forEach(function (k) {
           if (k in g.v || k === "inflation" || k === "etfTax") return;   // diese beiden haben immer einen Wert
           var xs = me.choices(k), std = k === "taxRate" ? taxOf(g.v.taxCountry || "DE") : STD[k];
           if (xs.length > 1) g.open[k] = 1; else if (xs.length && JSON.stringify(xs[0].x) !== JSON.stringify(std)) g.v[k] = copy(xs[0].x);
         });
-        if (g.open.taxCountry && !("taxRate" in g.v)) g.open.taxRate = 1;   // der Satz gehört zum Land
-        if (W) { W = Object.assign({}, BN.analysis && BN.analysis.VDEFAULTS, W); Object.keys(VFIELD).forEach(function (k) {   // der Vergleich folgte bisher nicht: abweichende Angaben bleiben und werden gemeldet
+        if (first && g.open.taxCountry && !("taxRate" in g.v)) g.open.taxRate = 1;   // der Satz gehört zum Land
+        if (first && W) { W = Object.assign({}, BN.analysis && BN.analysis.VDEFAULTS, W); Object.keys(VFIELD).forEach(function (k) {   // der Vergleich folgte bisher nicht: abweichende Angaben bleiben und werden gemeldet
           if (k in g.v && counts(k, W) && W[VFIELD[k]] != null && String(W[VFIELD[k]]) !== String(g.v[k])) g.ownV[k] = 1;
         }); }
-        g.all = true; this.put(g);
+        g.all = g.rente = true; this.put(g);
       } finally { busy = false; }
     },
     /* Gültige gemeinsame Werte. Die Rechner bringen für die Inflation eigene Startwerte mit (3, 2 und 0 %); solange nichts festgelegt ist,
@@ -215,10 +264,10 @@
       return v;
     },
     on: function () { return this.get().on !== false; },
-    setOn: function (on) { this.migrate(); var g = this.get(); g.on = !!on; if (on) delete g.all; this.put(g); },   // wieder an: neu abgleichen
+    setOn: function (on) { this.migrate(); var g = this.get(); g.on = !!on; if (on) { delete g.all; delete g.rente; } this.put(g); },   // wieder an: neu abgleichen
     // Zurück zum Standard; Geburtsjahr, Planungsalter und Bedarf bleiben. std: Ein früher im Rechner eingetragener Wert zählt nicht mehr
     reset: function () {
-      this.migrate(); var g = this.get(), n = { on: this.on(), v: {}, own: g.own || {}, ownV: g.ownV || {}, open: {}, all: true, std: true };
+      this.migrate(); var g = this.get(), n = { on: this.on(), v: {}, own: g.own || {}, ownV: g.ownV || {}, open: {}, all: true, rente: true, std: true };
       PERSONAL.forEach(function (k) { if (k in (g.v || {})) n.v[k] = g.v[k]; else if ((g.open || {})[k]) n.open[k] = 1; });
       this.put(n);
     },
@@ -236,7 +285,7 @@
     },
     take: function (calcId, I, keys) {
       var v = this.values();
-      keys.forEach(function (k) {
+      together(keys).forEach(function (k) {
         var S = SHARED[k], f = S.ids[calcId]; if (!f || !(f in I) || !(k in v) || k === "need" && !counts(k, I)) return;
         I[f] = S.times && S.times[calcId] ? v[k] * S.times[calcId] : copy(v[k]); if (k === "etfTax") { I.etfTf = v.etfTf; fillTax(I); }
       });
@@ -252,6 +301,7 @@
       if (k === "model" && I.model === "own") n.ownReturn = I.ownReturn;   // zum Modell gehört sein Wert
       if (k === "custom") n.model = I[SHARED.model.ids[calcId]];
       if (k === "etfTax") n.etfTf = !!I.etfTf;
+      if (k === "partner" && I.partner && I.partnerBirthYear != null && !("partnerBirthYear" in this.values())) n.partnerBirthYear = I.partnerBirthYear;
       if (k === "taxCountry") Object.assign(n, this.country(n.taxCountry, I[SHARED.taxRate.ids[calcId]]));
       this.set(n);
       if (k === "inflation") this.mark(calcId, I);
@@ -283,7 +333,7 @@
         var f = SHARED[k].ids[calcId]; if (!f || !(f in I) || !(k in v)) return false;
         if (!counts(k, I)) return false;
         if (k === "need" || k === "etfTax") return Math.abs(me.val(k, calcId, I) - v[k]) >= 0.01;
-        return k === "custom" || k === "fromToday" ? JSON.stringify(I[f] || null) !== JSON.stringify(v[k] || null) : String(I[f]) !== String(v[k]);
+        return k === "custom" || k === "fromToday" || k === "partner" || k === "pensionIndex" ? JSON.stringify(I[f] || null) !== JSON.stringify(v[k] || null) : String(I[f]) !== String(v[k]);
       });
     },
     // ETF-Steuer für Ausblick und Vergleich; country: Land des Vergleichs, weicht es ab, gilt dessen üblicher Satz
@@ -308,7 +358,7 @@
         var s = JSON.stringify(x), o = out.find(function (e) { return JSON.stringify(e.x) === s; }); if (o) o.ids.push(id); else out.push({ x: x, ids: [id] });
       };
       Object.keys(SHARED[k].ids).forEach(function (id) {
-        var c = BN.calc && BN.calc[id], I = BN.store.get("in:" + id, null); if (!c || !I) return;
+        var c = BN.calc && BN.calc[id], I = BN.store.get("in:" + id, null); if (!c || !I || RENTE.indexOf(k) >= 0 && !(k in I)) return;
         c = { id: id, calc: c }; I = filled(c, withBirth(c, current(c, I)));
         if (SHARED[k].ids[id] in I && counts(k, I)) add(id, me.val(k, id, I));
       });
@@ -367,7 +417,7 @@
     /* Eigene Werte in der angezeigten Währung; fehlt ein Feld, ist dazu nichts eingetragen.
        Plant I mit Partner und sind Wallets zugeordnet, bekommt jede Person ihren Teil des Bestands. */
     values: function (I) {
-      var out = {}, b = BN.ui.myBtc(), V = BN.vermoegen, own = I && I.partner && BN.ui.btcByOwner ? BN.ui.btcByOwner() : null;
+      var out = {}, b = BN.ui.myBtc(), V = BN.vermoegen, own = I && I.partner && "partnerBtc" in I && BN.ui.btcByOwner ? BN.ui.btcByOwner() : null;
       if (own) { out.btc = own.a; out.partnerBtc = own.b; } else if (b > 0) out.btc = b;
       if (!V) return out;
       if (out.btc == null && +V.data().btcManual > 0) out.btc = b = +V.data().btcManual;   // ohne Buchungen gilt der Bestand von Hand
@@ -655,10 +705,10 @@
       var box = h("section", { class: "card inputs" }, [h("div", { class: "ihead" }, [h("h2", {}, ["Weitere Angaben"]),
         BN.ui.tabs([{ id: "simple", label: "Einfach" }, { id: "all", label: "Alle Angaben" }], function (v) { S.mode = v; BN.store.set("mode:" + cfg.id, v); draw(); }, S.mode),
         h("button", { class: "lnk", title: "Auf Standardwerte zurücksetzen", onclick: function () { BN.holding.reset(cfg.id); S.I = BN.holding.apply(cfg.id, BN.shared.apply(cfg.id, filled(cfg, {}), true)); BN.shared.mark(cfg.id, S.I); BN.store.set("in:" + cfg.id, S.I); draw(); } }, ["Zurücksetzen"])])]);
-      var shared = Object.keys(SHARED).filter(function (k) { return SHARED[k].ids[cfg.id] && k !== "custom" && BN.shared.counts(k, S.I) && (k !== "fromToday" || todayOn(S.I)); });
+      var shared = Object.keys(SHARED).filter(function (k) { return SHARED[k].ids[cfg.id] && k !== "custom" && BN.shared.counts(k, S.I) && (k !== "fromToday" || todayOn(S.I)) && (RENTE.indexOf(k) < 0 || k in BN.shared.values()); });
       // Werte aus einem geöffneten Plan können abweichen; dann nicht behaupten, sie wären gemeinsam
       var dev = BN.shared.differs(cfg.id, S.I); shared = shared.filter(function (k) { return dev.indexOf(k) < 0; });
-      if (shared.length && BN.shared.on()) box.appendChild(h("p", { class: "mut sm shared-note" }, [shared.map(function (k) { return SHARED[k].label; }).join(", ").replace(/, ([^,]*)$/, " und $1") +
+      if (shared.length && BN.shared.on()) box.appendChild(h("p", { class: "mut sm shared-note" }, [shared.map(function (k) { return RENTE.indexOf(k) >= 0 ? "Renten samt Krankenversicherung" : SHARED[k].label; }).filter(function (x, i, a) { return a.indexOf(x) === i; }).join(", ").replace(/, ([^,]*)$/, " und $1") +
         (shared.length > 1 ? " gelten" : " gilt") + " gemeinsam für alle Rechner. Eine Änderung hier übernehmen auch die anderen." + " ", h("a", { href: "#daten" }, ["Gemeinsame Annahmen"])]));
       // Was schon oben im Satz steht, hier nicht noch einmal zeigen
       var top = sentenceIds(), fields = cfg.fields(S.I).map(function (g) { return Object.assign({}, g, { items: g.items.filter(function (x) { return top.indexOf(x.id) < 0 && !x.box; }).map(function (x) { return x.id === "model" ? Object.assign({}, x, BN.ui.modelField(S.res.endYear, S.I)) : x; }) }); });

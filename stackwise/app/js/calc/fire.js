@@ -1,6 +1,6 @@
 /* FIRE-Rechner – benötigte Sparrate (Standard) oder frühestes Ausstiegsjahr. Reine Rechenlogik (ohne DOM).
    Laufende Kredite kommen ab dem Ausstieg zum Bedarf dazu (core/kredit.js).
-   Ab dem Ausstieg deckt jedes Jahr: Miete → ETF → Bitcoin (Reihenfolge wie im Haushaltsplan). */
+   Ab dem Ausstieg deckt jedes Jahr: Renten + Miete (core/rente.js) → ETF → Bitcoin (Reihenfolge wie im Haushaltsplan). */
 (function (root) {
   var BN = root.BN = root.BN || {}; BN.calc = BN.calc || {};
 
@@ -21,6 +21,8 @@
     saveRate: 500, saveIncrease: 0, inflation: 3, needBase: "today",   // Bedarf in Kaufkraft von heute oder ('retire') des ersten Rentenjahrs
     tax: "DE", taxRate: 26, taxEtf: null, hold: true, costBasis: 0, startTaxFree: true, atAlt: false,   // taxEtf null = üblicher Satz des Landes; costBasis 0 = unbekannt: der ganze Erlös zählt als Gewinn; atAlt = AT: Bestand vor 1.3.2021 gekauft
     etf: 0, etfSave: 0, etfReturn: 5, rent: 0, rentIndex: true,
+    pension1: 0, pensionAge1: 67, pensionIndex: true, taxIncome: 0, kv1: 0,   // gesetzliche Rente und Krankenversicherung bis dahin, wie im Haushaltsplan
+    partner: false, partnerAge: null, partnerBirthYear: null, pension2: 0, pensionAge2: 67, kv2: 0,
     bufferYears: 0, safety: 1, floorCheck: false,
     exitMode: "auto", exitYear: null,
     model: "cycle", ownReturn: 8, fromToday: false, cur: "EUR",
@@ -56,7 +58,7 @@
     var infl = (+I.inflation || 0) / 100, inc = (+I.saveIncrease || 0) / 100, ev = I.events || [];
     // Lose (FIFO)
     var lotY = [(country === "DE" && I.startTaxFree) || (country === "AT" && I.atAlt) ? -Infinity : cy], lotB = [+I.btc || 0], lotC = [+I.costBasis || 0], head = 0;
-    var brokeYear = null, shortTotal = 0, tot = { saved: 0, savedEtf: 0, net: 0, tax: 0, income: 0, expense: 0, loan: 0 };
+    var brokeYear = null, shortTotal = 0, tot = { saved: 0, savedEtf: 0, net: 0, tax: 0, income: 0, expense: 0, loan: 0, kv: 0, pension: 0 };
     var hasLoan = !!BN.kredit && BN.kredit.active(I), loanF = I.loanF || 1;   // loanF = Sicherheitsfaktor bei der Suche
     // ETF-Depot: der heutige Wert gilt als Einstand, Steuer fällt nur auf künftige Gewinne an
     var etf = +I.etf || 0, etfBas = etf, etfSave = 12 * (+I.etfSave || 0), rE = 1 + (+I.etfReturn || 0) / 100, tE = etfRate(I), rent = 12 * (+I.rent || 0);
@@ -104,7 +106,7 @@
     for (var k = 0; k < n; k++) {
       var y = y0 + k, P = prices[k], retired = y >= X;
       var needY = (+I.need || 0) * Math.pow(1 + infl, y - infBase);
-      var save = 0, saveEtf = 0, rentY = 0, loanY = 0, part = null, extraOut = 0, extraIn = 0;
+      var save = 0, saveEtf = 0, rentY = 0, loanY = 0, kvY = 0, penY = 0, part = null, extraOut = 0, extraIn = 0;
       for (var j = 0; j < ev.length; j++) {
         var e = ev[j], a = +e.amount || 0;
         if (e.type === "parttime" && y >= +e.year && y <= +(e.to || e.year)) part = a;
@@ -122,7 +124,9 @@
         rentY = rent * (I.rentIndex ? Math.pow(1 + infl, y - cy) : 1);   // Miete in heutigen Beträgen
         if (hasLoan) loanY = loanF * BN.kredit.due(I, y, X, y0 + n - 1);
         tot.loan += loanY;
-        netW = Math.max(0, needY + loanY - (part != null ? 12 * part : 0) - rentY);
+        var pen = BN.rente.year(I, y); penY = pen.p1 + pen.p2; kvY = loanF * pen.kv;   // der Sicherheitsfaktor gilt auch für die Krankenversicherung
+        tot.kv += kvY; tot.pension += Math.min(penY, needY + loanY + kvY);
+        netW = Math.max(0, needY + loanY + kvY - (part != null ? 12 * part : 0) - penY - rentY);
       }
       if (extraIn > 0) { bought += buy(extraIn, P, y); tot.income += extraIn; }
       if (y === X && btcPre == null) { btcPre = btc; valPre = btc * P + etf; etfPre = etf; }
@@ -138,8 +142,8 @@
       if (y === X - 1) { btcPre = btc; valPre = btc * P + etf; etfPre = etf; }   // Bestand bei Renteneintritt, bewertet mit dem Kurs des letzten Sparjahres
       lastNeed = needY; lastValue = btc * P + etf;
       if (rowsOut) rowsOut.push({
-        year: y, age: +I.age + (y - cy), retired: retired, price: P, need: retired ? needY + loanY : 0, loan: loanY, saved: save, bought: bought,
-        target: target, net: w.net + d[1], fromEtf: d[1], rent: Math.min(rentY, needY + loanY), savedEtf: saveEtf, gross: w.gross + d[0], tax: w.tax + d[0] - d[1], sold: w.sold, short: w.short, extraIn: extraIn, extraOut: extraOut,
+        year: y, age: +I.age + (y - cy), retired: retired, price: P, need: retired ? needY + loanY + kvY : 0, loan: loanY, kv: kvY, pension: Math.min(penY, needY + loanY + kvY), saved: save, bought: bought,
+        target: target, net: w.net + d[1], fromEtf: d[1], rent: Math.max(0, Math.min(rentY, needY + loanY + kvY - penY)), savedEtf: saveEtf, gross: w.gross + d[0], tax: w.tax + d[0] - d[1], sold: w.sold, short: w.short, extraIn: extraIn, extraOut: extraOut,
         part: part, btc: btc, btcValue: btc * P, etfValue: etf, value: btc * P + etf
       });
     }
@@ -161,7 +165,7 @@
   var cache = new Map();
   function keyOf(tag, I, y0, n, fx, extra) {
     return JSON.stringify([tag, extra, I.age, I.btc, I.saveRate, I.saveIncrease, I.need, I.inflation, I.needBase, I.endAge, I.tax, I.taxRate, I.taxEtf, I.hold, I.costBasis, I.startTaxFree, I.atAlt,
-      I.etf, I.etfSave, I.etfReturn, I.rent, I.rentIndex, I.bufferYears, I.safety, I.floorCheck, I.model, I.ownReturn, I.fromToday, BN.model.PL.floor, I.custom, I.cur, I.events, I.loans, I.loanMode, y0, n, fx, BN.model.D.spot.USD, BN.model.todayDay()]);
+      I.etf, I.etfSave, I.etfReturn, I.rent, I.rentIndex, I.pension1, I.pensionAge1, I.pensionIndex, I.taxIncome, I.kv1, I.partner, I.partnerAge, I.pension2, I.pensionAge2, I.kv2, I.bufferYears, I.safety, I.floorCheck, I.model, I.ownReturn, I.fromToday, BN.model.PL.floor, I.custom, I.cur, I.events, I.loans, I.loanMode, y0, n, fx, BN.model.D.spot.USD, BN.model.todayDay()]);
   }
   function remember(key, v) { if (cache.size > 60) cache.clear(); cache.set(key, v); return v; }
   /* Tragfähig = das Geld reicht auch dann, wenn jedes Jahr Sicherheitsfaktor × Bedarf entnommen wird (wie die Referenz).
@@ -199,11 +203,14 @@
     return remember(key, found);
   }
 
+  // Jahre bis zum Planungsalter (letztes Jahr: Alter = Planungsalter), mit Partner bis beide es erreicht haben
+  function horizon(I) { return Math.max(1, Math.round(I.endAge - (I.partner && I.partnerAge != null ? Math.min(I.age, I.partnerAge) : I.age))); }
+
   function run(inp, priceOverride) {
     var m = BN.model, I = m.ages(Object.assign({}, DEFAULTS, inp));
     var cy = m.currentYear(), y0 = cy + 1, fx = m.fx(I.cur);
     I.need = 12 * (+I.needMonthly || 0);                             // intern: Jahresbedarf
-    var n = Math.max(1, Math.round(+I.endAge - +I.age));          // Jahre bis zum Planungsalter (letztes Jahr: Alter = Planungsalter)
+    var n = horizon(I);
     var rateMode = I.calcMode !== "exit", auto, found, X, needRate = null, noRes = null;
     if (rateMode) {
       auto = false;
@@ -241,7 +248,7 @@
   function crashRate(inp) {
     var m = BN.model, I = m.ages(Object.assign({}, DEFAULTS, inp)), cy = m.currentYear(), y0 = cy + 1, fx = m.fx(I.cur);
     I.need = 12 * (+I.needMonthly || 0);
-    var n = Math.max(1, Math.round(+I.endAge - +I.age));
+    var n = horizon(I);
     var X = Math.max(y0, Math.min(y0 + n - 1, cy + Math.round(+I.retireAge - +I.age)));
     return searchRate(I, X, y0, n, fx, (I.crashes || []).concat([{ year: X, depth: 0.75, recovery: 4 }]));
   }

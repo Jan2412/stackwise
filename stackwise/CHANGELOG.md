@@ -1,3 +1,12 @@
+## 1.48.0
+
+- Stress-Test, Monte Carlo: Neu ist ein strenger Zufallstest. Bisher galt das Power Law in jedem Verlauf weiter und ETFs brachten jedes Jahr dieselbe Rendite, das Ergebnis war deshalb eher zu günstig. Jetzt wächst Bitcoin je Verlauf irgendwo zwischen gar nicht mehr und so stark wie bisher, darf unter das untere Band fallen, und ETFs brechen auch einmal um 30 % oder mehr ein. Das bisherige Ergebnis steht daneben.
+- Der strenge Test zeigt auch, wie oft dein Plan aufgeht, wenn Bitcoin kaum noch, etwa halb so stark oder fast wie bisher wächst. Die Annahmen sind bewusst vorsichtig und keine Vorhersage. Rechne mit deutlich niedrigeren Prozentzahlen als bisher.
+- Behoben: War ein gespeicherter Plan unter „Meine Daten“ gelöscht, hielt der Rechner ihn weiter für geöffnet und übernahm keine gemeinsamen Annahmen mehr, etwa Renten oder Partner. Das korrigiert sich jetzt von selbst, dein Ergebnis kann sich dadurch ändern.
+- Behoben: Nach einer Änderung am Faktor für das untere Band rechnete Monte Carlo bis zum Neuladen mit dem alten Wert.
+- „Hält der Plan?“: Reicht ein Kursmodell trotz kleinerer Durchschnittsrendite, steht jetzt dabei, warum. Sein Kurs steigt anfangs viel schneller als später.
+- Altersvorsorge-Vergleich: 7 % Rendite sind jetzt genau 7 % im Jahr. Durch die monatliche Verzinsung waren es bisher rund 7,2 %, die Endwerte ohne Bitcoin sinken also etwas. Die geförderten Höchstbeträge gelten jetzt für 2027: 4.248 € für die bAV und 32.308 € für Rürup.
+
 ## 1.47.0
 
 - FIRE-Rechner und Haushaltsplan: Hörst du vor dem Rentenalter auf, fällt die gesetzliche Rente kleiner aus als in der Renteninformation, weil danach keine Beiträge mehr fließen. Das schätzt Stackwise jetzt je Person und je Ausstiegsjahr. Beim Ergebnis steht, mit welchem Betrag der Plan rechnet. Auch „Hält der Plan?“ berücksichtigt das.

@@ -218,7 +218,19 @@
       }
       BN.store.set("plans", all); return ex;
     },
-    remove: function (id) { BN.store.set("plans", BN.plans.all().filter(function (p) { return p.id !== id; })); },
+    /* Id des Plans, der im Rechner gerade geöffnet ist, sonst null. Ein gelöschter Plan gilt nicht mehr als geöffnet,
+       sonst bekäme der Rechner die gemeinsamen Annahmen nie wieder. */
+    open: function (type) {
+      var id = BN.store.get("plan:" + type, null);
+      return id && BN.store.get("plans", []).some(function (p) { return p && p.id === id; }) ? id : null;
+    },
+    remove: function (id) {
+      var all = BN.store.get("plans", []), p = all.find(function (x) { return x.id === id; }), g = BN.store.get("shared:assumptions", null);
+      BN.store.set("plans", all.filter(function (x) { return x.id !== id; }));
+      if (!p || BN.store.get("plan:" + p.type, null) !== id) return;
+      BN.store.set("plan:" + p.type, null);
+      if (g && g.own && g.own[p.type]) { g.own = Object.assign({}, g.own); delete g.own[p.type]; BN.store.set("shared:assumptions", g); }   // die abweichende Inflation gehörte zum Plan
+    },
     exportAll: function () { return JSON.stringify({ app: "stackwise", version: 1, exported: new Date().toISOString(), plans: BN.plans.all(), purchases: BN.store.get("purchases", []), wallets: BN.store.get("wallets", []), taxRules: BN.store.get("taxRules", null), plancheckEntries: BN.store.get("plancheck:entries", []), vermoegen: BN.store.get("vermoegen", null), anlageplan: BN.store.get("anlageplan", null), notfall: BN.store.get("notfall", null) }, null, 2); },
     /* Vollständige Sicherung: zusätzlich der ganze Datenstand („store“: auch Eingaben der Rechner, gemeinsame Annahmen, Währung, Ansichten)
        und im Add-on das News-Archiv. Die einzelnen Listen bleiben dabei, damit „Ergänzen“ und ältere Versionen die Datei lesen können. */

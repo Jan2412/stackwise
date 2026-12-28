@@ -101,7 +101,7 @@
       ev.forEach(function (e) { if (e.type === "parttime" && cy >= +e.year && cy <= +(e.to || e.year)) pt = +e.amount || 0; });
       var s0 = left * (pt != null ? pt : +I.saveRate || 0), e0 = pt != null ? 0 : left * (+I.etfSave || 0);
       buy(s0, spot, cy); tot.saved += s0; tot.savedEtf += e0;
-      etfBas += e0; etf = (etf + e0) * Math.pow(rE, left / 12);
+      etfBas += e0; etf = (etf + e0) * Math.pow(rE * (prices.etf && prices.etf[cy] || 1), left / 12);
     }
 
     for (var k = 0; k < n; k++) {
@@ -134,7 +134,7 @@
       // zuerst aus dem ETF-Depot, der Rest aus Bitcoin; danach wächst das Depot übers Jahr
       var target = netW + extraOut, d = etf > 0 && target > 0 ? BN.calc.haushalt.draw(etf, etfBas, tE, target) : [0, 0];
       if (d[0] > 0) { etfBas *= 1 - d[0] / etf; etf -= d[0]; if (etf < 1e-6) etf = etfBas = 0; }
-      etf *= rE;
+      etf *= rE * (prices.etf && prices.etf[y] || 1);
       var w = withdraw(target - d[1], P, y);
       btc -= w.sold; if (btc < 1e-12) btc = 0;
       tot.net += w.net + d[1]; tot.tax += w.tax + d[0] - d[1]; tot.expense += extraOut;
@@ -207,7 +207,8 @@
   // Jahre bis zum Planungsalter (letztes Jahr: Alter = Planungsalter), mit Partner bis beide es erreicht haben
   function horizon(I) { return Math.max(1, Math.round(I.endAge - (I.partner && I.partnerAge != null ? Math.min(I.age, I.partnerAge) : I.age))); }
 
-  function run(inp, priceOverride) {
+  // etfYear (optional): { jahr: Faktor } auf die ETF-Rendite dieses Jahres. Sparrate und Ausstieg werden weiter mit fester Rendite gesucht
+  function run(inp, priceOverride, etfYear) {
     var m = BN.model, I = m.ages(Object.assign({}, DEFAULTS, inp));
     var cy = m.currentYear(), y0 = cy + 1, fx = m.fx(I.cur);
     I.need = 12 * (+I.needMonthly || 0);                             // intern: Jahresbedarf
@@ -228,7 +229,7 @@
       X = auto ? (found != null ? found : fallback) : Math.max(y0, Math.min(y0 + n, +I.exitYear));
     }
     var opt = { model: I.model, own: I.ownReturn, fromToday: I.fromToday, custom: I.custom, crashes: I.crashes, override: priceOverride };
-    var prices = priceArray(opt, y0, n, fx), rows = [];
+    var prices = priceArray(opt, y0, n, fx), rows = []; prices.etf = etfYear || null;
     var s = simulate(I, X, prices, y0, n, rows);
     for (var k = 0; k < rows.length; k++) rows[k].phase = I.model === "cycle" ? (rows[k].year > cy + 1 ? m.phase(rows[k].year) : "Start") : BN.model.label(I.model).replace(" (Power Law)", "");
     return {

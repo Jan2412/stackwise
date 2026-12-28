@@ -45,7 +45,8 @@
     return [X / k, X];
   }
 
-  function run(inp, priceOverride) {
+  // etfYear (optional): { jahr: Faktor } auf die ETF-Rendite dieses Jahres, für Zufallsverläufe mit schwankenden Kursen
+  function run(inp, priceOverride, etfYear) {
     var m = BN.model, I = m.ages(Object.assign({}, DEFAULTS, upgrade(inp)));
     if (I.partnerAge == null) I.partnerAge = I.age;
     var cy = m.currentYear(), y0 = cy + 1, fx = m.fx(I.cur);
@@ -87,7 +88,7 @@
     // Es erzeugt keine Zeile; Bitcoin wird zum heutigen Kurs gekauft.
     var rest = restMonths();
     for (var y = cy; y <= endYear; y++) {
-      var i = y - cy, defl = Math.pow(inf, i), retired = y >= retireYear;
+      var rY = (1 + rE) * (etfYear && etfYear[y] || 1), i = y - cy, defl = Math.pow(inf, i), retired = y >= retireYear;
       if (y === cy && retireYear <= cy) continue;   // schon im Ruhestand: kein Sparjahr mehr
       var P = m.priceUSD(y, opt) * fx;   // laufendes Jahr: heutiger Kurs
       var a1 = I.age + i, a2 = I.partnerAge + i;
@@ -104,7 +105,7 @@
       row.wealthBefore = (btc + bN) * P + etf + oth;   // Stand am 1.1.
       var spend = oneOff;   // einmalige Ausgaben auch in der Ansparphase aus den Töpfen
       if (!retired) {
-        var n = y === cy ? rest : 12, gE = Math.pow(1 + rE, n / 12), gO = Math.pow(1 + rO, n / 12);
+        var n = y === cy ? rest : 12, gE = Math.pow(rY, n / 12), gO = Math.pow(1 + rO, n / 12);
         var f = Math.pow(sInc, i), se = pause ? 0 : n * I.etfSave * f;
         var sb = pause ? 0 : n * f * (I.btcSave + (partner ? I.partnerBtcSave || 0 : 0));
         // Bitcoin: alle Monatsraten des Jahres zum Kurs vom 1.1.; ETF: Jahressparbetrag zum Jahresbeginn, dann Rendite bis Jahresende
@@ -118,7 +119,7 @@
         var lump = I.loanMode === "payoff" ? row.loan : 0;
         if (lump > 0) pull(row, lump, P);
         // Depot wächst übers Jahr, entnommen wird am Jahresende; Bitcoin wird zum Kurs vom 1.1. verkauft
-        etf *= 1 + rE; oth *= 1 + rO;
+        etf *= rY; oth *= 1 + rO;
         var pen = BN.rente.year(I, y, retireYear), idxR = I.rentIndex ? defl : 1;
         row.kv = pen.kv; tot.kv += pen.kv;   // Krankenversicherung bis zur Rente kommt zum Bedarf dazu
         var need = 12 * needBase * defl + (row.loan - lump) + row.kv;

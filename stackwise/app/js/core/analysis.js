@@ -131,8 +131,8 @@
     etf: { label: "ETF (MSCI World)", kind: "rate", ret: 8, color: "blue" },
     immo: { label: "Immobilie", kind: "immo", ret: 2, color: "teal" },
     gold: { label: "Gold", kind: "rate", ret: 7, color: "#9c7f2a" },
-    bav: { label: "bAV", kind: "rate", ret: 3, ccy: "EUR", cap: 4056, bonusRate: 0.15, bonusText: "15 % Arbeitgeber-Zuschuss, gefördert bis 4 % der BBG ≈ 4.056 €/J (Annahme 2026)", color: "violet" },
-    ruerup: { label: "Rürup", kind: "rate", ret: 3, ccy: "EUR", cap: 29344, bonusRate: 0.42, bonusText: "42 % Steuerbonus, wieder angelegt, gefördert bis ≈ 29.344 €/J (Annahme)", color: "grey" },
+    bav: { label: "bAV", kind: "rate", ret: 3, ccy: "EUR", cap: 4248, bonusRate: 0.15, bonusText: "15 % Arbeitgeber-Zuschuss, gefördert bis 4 % der BBG ≈ 4.248 €/J (2027)", color: "violet" },
+    ruerup: { label: "Rürup", kind: "rate", ret: 3, ccy: "EUR", cap: 32308, bonusRate: 0.42, bonusText: "42 % Steuerbonus, wieder angelegt, gefördert bis 32.308 €/J (2027)", color: "grey" },
     avd: { label: "Altersvorsorgedepot", kind: "rate", ret: 8, ccy: "EUR", cap: 1800, tiered: true, bonusText: "Zulage 50 % auf die ersten 360 €, 25 % bis 1.800 € Jahresbeitrag (max. 540 €/J, ab 2027)", color: "good" },
     bvg: { label: "BVG / Säule 2", kind: "rate", ret: 1.75, ccy: "CHF", cap: Infinity, bonusRate: 1, bonusText: "100 % Arbeitgeber-Beitrag", color: "violet" },
     s3a: { label: "Säule 3a", kind: "rate", ret: 4, ccy: "CHF", cap: 7258, bonusRate: 0.3, hardCap: true, bonusText: "30 % Steuerbonus; Einzahlung gesetzlich max. CHF 7.258/J", color: "good" },
@@ -166,7 +166,7 @@
      Zulage einmal je Jahr am Jahresende (nach Dezember). Rückgabe je Jahr {year, k, deposit, bonus, value} */
   function ratePath(rate, years, retPct, bonusFn, start) {
     start = start || 0;
-    var g = 1 + retPct / 100 / 12, bal = start, dep = start, bon = 0, rows = [];   // nominaler Jahreszins / 12, monatlich verzinst
+    var g = Math.pow(1 + retPct / 100, 1 / 12), bal = start, dep = start, bon = 0, rows = [];   // Jahresrendite wie in den anderen Rechnern, auf Monate verteilt
     for (var k = 1; k <= years; k++) {
       for (var mo = 0; mo < 12; mo++) { bal = (bal + rate) * g; dep += rate; }
       var b = bonusFn ? bonusFn(rate * 12 + (k === 1 ? start : 0)) : 0; bal += b; bon += b;

@@ -36,7 +36,7 @@
       "<p>Gesetzliche Renten senken ab dem jeweiligen Rentenalter das, was du entnehmen musst. Rente über deinem Bedarf zählt nicht als Vermögen. Die Krankenversicherung zwischen Ausstieg und Rente trägst du je Person extra ein, sie kommt bis zum Rentenalter zum Bedarf dazu, der Sicherheitsfaktor gilt auch für sie. Beide steigen mit der Inflation. Planst du mit Partner, gilt der Bedarf für euch beide, und das Geld muss reichen, bis beide das Planungsalter erreicht haben.</p><p>Die eingetragene Rente gilt für Beiträge bis zum Rentenalter. Hörst du früher auf, schätzt der Plan für jedes Ausstiegsjahr die kleinere Rente: Es zählt, was heute schon erreicht ist, und vom Rest der Anteil der Jahre bis zum Ausstieg. Ist der heutige Stand nicht eingetragen, nimmt der Plan gleichmäßige Beiträge ab 20 an. Teilzeit zählt dabei nicht mit.</p>" +
       "<p>Laufende Kredite aus dem Gesamtvermögen kommen ab dem Ausstieg zum Bedarf dazu, mit Zinsbindung und Sondertilgungen, bis zur letzten Zahlung. Kreditraten steigen nicht mit der Inflation, der Sicherheitsfaktor gilt auch für sie. Auf Wunsch löst der Plan die Restschuld am 1. Januar des Ausstiegsjahres ab. Vor dem Ausstieg zahlst du die Rate aus deinem laufenden Einkommen.</p>" +
       "<p>Steuern auf Bitcoin vereinfacht: Deutschland – nach 1 Jahr Haltedauer steuerfrei, sonst Satz auf den Gewinn (Freigrenze 1.000 €); Österreich – Altbestand vor März 2021 frei, sonst 27,5 %; Schweiz – privat steuerfrei; USA – 15 % auf den Gewinn. Verkauft wird nach FIFO (älteste zuerst).</p>" +
-      "<p>Im Stress-Test und im Monte Carlo bleiben Sparrate und Ausstiegsjahr so, wie sie gefunden wurden; geprüft wird, ob das Geld bis zum Planungsalter reicht. Übernimmst du einen Hebel, wechselt der Plan zu „Frühester Ausstieg“ mit festem Jahr.</p>",
+      "<p>Im Stress-Test und im Monte Carlo bleiben Sparrate und Ausstiegsjahr so, wie sie gefunden wurden; geprüft wird, ob das Geld bis zum Planungsalter reicht. Der strenge Zufallstest rechnet auch mit schwankenden ETFs und mit einem Bitcoin, der langsamer wächst als das Power Law. Übernimmst du einen Hebel, wechselt der Plan zu „Frühester Ausstieg“ mit festem Jahr.</p>",
     calc: C,
     loans: { word: "Ausstieg", rows: function (r) {
       var end = { label: "Dein Vermögen am Planende (heutige Kaufkraft)", wealth: true, n: r.endValueReal - (r.input.loanMode === "run" && r.loan ? r.loan.left : 0) / r.endDefl, better: 1, fmt: F.money };
@@ -275,6 +275,7 @@
       { type: "parttime", label: "Teilzeit", range: true, amountLabel: "pro Monat", defAmount: 200, hint: "vor dem Ausstieg: geringere Sparrate, nur in Bitcoin; danach: Zuverdienst, der die Entnahme senkt" }
     ],
     stress: {
+      etf: true,   // der strenge Zufallstest lässt auch ETFs schwanken
       logScale: true,
       rule: "Grün heißt: Mit der gefundenen Sparrate und dem Ausstiegsjahr reicht das Geld bis zum Planungsalter.",
       success: function (r) { return r.ok; },

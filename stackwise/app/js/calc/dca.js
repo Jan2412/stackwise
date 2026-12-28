@@ -31,7 +31,8 @@
     return f;
   }
 
-  function run(inp, priceOverride) {
+  // etfYear (optional): { jahr: Faktor } auf die ETF-Rendite dieses Jahres, für Zufallsverläufe mit schwankenden Kursen
+  function run(inp, priceOverride, etfYear) {
     var m = BN.model, I = Object.assign({}, DEFAULTS, inp);
     var cy = m.currentYear(), today = m.todayDay(), y0 = +(I.startYear || cy + 1), mo0 = Math.min(12, Math.max(1, +I.startMonth || 1)) - 1;
     var N = Math.max(1, Math.round(+I.years * 12)), fx = m.fx(I.cur);
@@ -45,6 +46,7 @@
     var tE = (+I.taxEtf || 0) / 100, spDep = 0;
     // Steuer auf den Gewinn, als würde zu diesem Zeitpunkt alles verkauft; das Depot zum Start zählt mit seinem Wert als Einsatz
     function net(v, paid) { return v - tE * Math.max(0, v - paid); }
+    function etfGrow(y) { var x = etfYear && etfYear[y]; return x ? etfM * Math.pow(x, 1 / 12) : etfM; }   // Rendite eines Monats im Jahr y
     var goal = +I.goalBtc || 0, goalYear = null;
     var bN = 0, paidN = 0;   // Käufe, für die keine Haltefrist gilt
     var btc = +I.startBtc || 0, invested = 0, bought = 0, rows = [], row = null;
@@ -72,7 +74,7 @@
       var vp = valuePrice(row.year, isEnd);
       row.btc = btc; row.invested = invested; row.valuePrice = vp; row.btcTax = m.HOLD.rate / 100 * Math.max(0, bN * vp - paidN); row.value = btc * vp - row.btcTax; row.sp = net(sp, startValue + etfStart + spDep);
       row.avgPrice = row.boughtBtc > 0 ? row.deposit / row.boughtBtc : 0;
-      row.etf = net(etf * etfM, etfInv + etfStart); row.etfTax = etf * etfM - row.etf; row.etfInvested = etfInv;   // ein Monat Rendite nach der letzten Einzahlung = Stand am 1. des Folgemonats
+      var eEnd = etf * etfGrow(row.year); row.etf = net(eEnd, etfInv + etfStart); row.etfTax = eEnd - row.etf; row.etfInvested = etfInv;   // ein Monat Rendite nach der letzten Einzahlung = Stand am 1. des Folgemonats
       row.total = row.value + row.etf; row.totalCapital = invested + startValue + etfInv + etfStart;
       row.multiple = row.totalCapital > 0 ? row.total / row.totalCapital : 0;
       if (goal > 0 && goalYear == null && btc >= goal - 1e-12) goalYear = row.year;
@@ -95,7 +97,7 @@
       }
       if (spOn) sp = t === 0 ? startValue + etfStart : sp * spM;    // S&P: startet mit dem Wert des Startbestands (Bitcoin und ETF); dann je Monat erst Rendite, dann Einzahlung
       if (amt > 0) { var b = amt / p; btc += b; bought += b; invested += amt; if (m.holdTax(I, y)) { bN += b; paidN += amt; } row.deposit += amt; row.boughtBtc += b; if (spOn) { sp += amt; spDep += amt; } }
-      if (t > 0) etf *= etfM;                            // wie beim S&P: erst Rendite, dann Einzahlung
+      if (t > 0) etf *= etfGrow(mo ? y : y - 1);                            // wie beim S&P: erst Rendite, dann Einzahlung
       if (eAmt > 0) { etf += eAmt; etfInv += eAmt; row.etfDeposit += eAmt; if (spOn) { sp += eAmt; spDep += eAmt; } }
       row.months++;
       if (p < minP) minP = p; if (p > maxP) maxP = p;

@@ -170,6 +170,7 @@ const ids = l => (l || []).map(x => x.id).join();
   ok(start("entnahme").btc === 1.5, "älterer eigener Wert ohne Vermerk bleibt", start("entnahme"));
   B.holding.reset("bbd"); B.store.set("in:bbd", Object.assign(start("bbd"), { income: 1 })); mine = 0.6;   // andere Angabe geändert, dabei wird der Bestand mitgespeichert
   ok(start("bbd").btc === 0.6, "Bestand wächst auch nach einer anderen Änderung mit", start("bbd"));
+  B.store.set("plans", [["p1", "bbd"], ["p", "haushalt"], ["b", "haushalt"], ["a", "fire"], ["p2", "fire"], ["p3", "fire"]].map(([id, type]) => ({ id, type, name: id, inputs: {} })));
   B.store.set("in:bbd", { btc: 2, inflation: 0 }); B.store.set("plan:bbd", "p1");
   ok(start("bbd").btc === 2 && start("bbd").inflation === 0, "geöffneter Plan bleibt unverändert", start("bbd"));
 
@@ -342,6 +343,17 @@ const ids = l => (l || []).map(x => x.id).join();
   ks = []; ok(start("haushalt").loans.length === 0, "Kredite: abbezahlter Kredit fällt weg", start("haushalt").loans);
   ks = [{ id: "k", balance: 900 }]; const op = { btc: 0.6 }; B.holding.mark("fire", op); B.store.set("in:fire", op); B.store.set("plan:fire", "p3");
   ok(!start("fire").loans.length, "Kredite: älterer gespeicherter Plan rechnet weiter ohne", start("fire").loans);
+
+  // Gelöschter Plan: Der Rechner folgt wieder den gemeinsamen Annahmen, auch wenn der Verweis noch gespeichert ist
+  {
+    const SH = B.shared, keep = B.store.get("plans"); SH.set({ inflation: 2.5 });
+    B.store.set("in:bbd", { btc: 2, inflation: 0 }); B.store.set("plan:bbd", "p1"); SH.mark("bbd", { inflation: 0 }); B.store.set("plan:fire", "p3");
+    ok(B.plans.open("bbd") === "p1" && start("bbd").inflation === 0 && SH.get().own.bbd === 1, "geöffneter Plan rechnet mit seinen Werten");
+    B.plans.remove("p2"); ok(B.plans.open("bbd") === "p1" && B.plans.open("fire") === "p3", "anderen Plan löschen: geöffnete Pläne bleiben offen");
+    B.plans.remove("p1"); ok(B.store.get("plan:bbd", null) === null && start("bbd").inflation === 2.5 && !SH.others().some(x => x.id === "bbd"), "geöffneten Plan löschen: gemeinsame Werte gelten wieder", start("bbd"));
+    B.store.set("in:bbd", { btc: 2, inflation: 0 }); B.store.set("plan:bbd", "weg"); ok(B.plans.open("bbd") === null && start("bbd").inflation === 2.5, "Verweis auf einen gelöschten Plan zählt nicht", start("bbd"));
+    B.store.set("plans", keep);
+  }
 
   console.log(fails ? fails + " von " + count + " Prüfungen fehlgeschlagen" : count + " Prüfungen, 0 Fehler");
   process.exit(fails ? 1 : 0);

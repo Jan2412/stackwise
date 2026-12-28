@@ -223,6 +223,7 @@
       { type: "pause", label: "Sparpause", range: true, amount: false, hint: "In dieser Zeit fließen keine Sparraten." }
     ],
     stress: {
+      etf: true,   // der strenge Zufallstest lässt auch ETFs schwanken
       rule: "Grün heißt: Bis zum Planungsalter entsteht keine Lücke.",
       success: function (r) { return r.ok; },
       score: function (r) { return r.ok ? 1 / (1 + r.totals.wealthEnd) : 1 + r.totals.gap / Math.max(1, 12 * r.input.need); },

@@ -41,10 +41,10 @@ near(Math.pow(10, -16.18 + 5.592 * Math.log10(d2030)), Math.pow(10, m.PL.a + m.P
   near(p(mit, "immo").rows[0].value, 18006, 0.001, "Immobilie mit 20 % Eigenkapital nach einem Jahr");
   near(p(mit, "immo").final, 122892, 0.001, "Immobilie mit 20 % Eigenkapital nach 25 Jahren");
   ok(mit.paths.every(x => Math.abs(x.deposit - (90000 + E)) < 1e-6), "Startkapital zählt in jedem Pfad als Einzahlung", mit.paths.map(x => x.deposit));
-  near(p(mit, "etf").final - p(ohne, "etf").final, E * Math.pow(1 + 0.08 / 12, 300), 1e-9, "Startkapital im ETF");
+  near(p(mit, "etf").final - p(ohne, "etf").final, E * Math.pow(1.08, 25), 1e-9, "Startkapital im ETF");
   near(p(mit, "btc").rows[24].btc - p(ohne, "btc").rows[24].btc, E / m.spot("EUR"), 1e-9, "Startkapital in Bitcoin zum heutigen Kurs");
   const ch = alle({ country: "CH", paths: ["s3a"], start: 10000 }).paths[0];
-  ok(Math.abs(ch.deposit - 100000) < 1e-6 && Math.abs(ch.rows[0].etfPart - 10000 * Math.pow(1 + 0.08 / 12, 12)) < 1e-6, "Säule 3a: Startkapital geht in den ETF", ch.rows[0]);
+  ok(Math.abs(ch.deposit - 100000) < 1e-6 && Math.abs(ch.rows[0].etfPart - 10000 * 1.08) < 1e-6, "Säule 3a: Startkapital geht in den ETF", ch.rows[0]);
   ok(alle({ rate: 0 }).paths.every(x => x.final === 0), "Altersvorsorge ohne Geld bleibt bei 0");
 }
 
@@ -1037,7 +1037,7 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
 
 // ---------------------------------------------------------------- „Hält der Plan?“
 {
-  const P = BN.planhalt, H = BN.calc.haushalt, base = Object.assign({}, H.DEFAULTS, { birthYear: 1985, age: 41, btc: 0.5, btcSave: 200, retireAge: 55, need: 3500, planAge: 90, rent: 0 });
+  const P = BN.planhalt, H = BN.calc.haushalt, cy = m.currentYear(), base = Object.assign({}, H.DEFAULTS, { birthYear: 1985, age: 41, btc: 0.5, btcSave: 200, retireAge: 55, need: 3500, planAge: 90, rent: 0 });
   const rows = P.rows(base), by = id => rows.find(x => x.id === id), plan = rows.filter(x => x.plan);
   ok(rows.map(x => x.id).join() === "cycle,median,floor,own8,own4,own0,none", "Hält der Plan: Zeilen", rows.map(x => x.id));
   ok(plan.length === 1 && plan[0].id === "cycle", "Hält der Plan: genau eine Zeile ist der Plan");
@@ -1052,7 +1052,42 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
   ok(n > P.LOW && n < P.HIGH && at(n) && !at(n - 0.1), "Hält der Plan: nötige Rendite ist die Grenze", n);
   ok(P.needed({ ...base, need: 1e7 }) === null && P.needed({ ...base, need: 0 }) === P.LOW, "Hält der Plan: Grenzen der Suche");
   ok(P.rows({ ...base, need: 1e7 }).every(x => !x.ok && x.reach === null && x.gapReal > 0), "Hält der Plan: reicht nicht einmal zum Start");
+  { // Unteres Band reicht trotz kleinerer Durchschnittsrendite: Der Satz dazu nennt die Rendite der ersten Jahre
+    const fm = BN.fmt, I = { ...base, birthYear: 1978, btc: 2, btcSave: 0, etf: 150000, etfSave: 500, retireAge: 56, need: 8000 }; BN.fmt = { num: (v, d) => v.toFixed(d) };
+    const l = P.rows(I), x = l.find(r => r.id === "floor"), k = P.needed(I), t = P.whyLess(l, k, H.run(I).retireYear), early = m.perYear(cy + 8, { model: "floor" });
+    ok(x.ok && x.perYear < k && early > k && t.includes("Unteres Band") && t.includes(early.toFixed(1)) && t.includes(k > 0 ? x.perYear.toFixed(1) : "?"), "Hält der Plan: Erklärung bei kleinerer Durchschnittsrendite", [x.ok, x.perYear, k, early, t]);
+    ok(P.whyLess(l, 5, cy + 10) === "" && P.whyLess(l, null, cy + 10) === "", "Hält der Plan: sonst keine Erklärung"); BN.fmt = fm;
+  }
   ok(!P.hasBtc({ btc: 0, btcSave: 0, partner: false, partnerBtc: 1 }) && P.hasBtc({ btc: 0, btcSave: 0, partner: true, partnerBtc: 1 }), "Hält der Plan: Bitcoin des Partners zählt nur mit Partner");
+}
+
+// ---------------------------------------------------------------- Zufallstest
+{
+  const S = BN.sim, q = (P, a, k, x) => Array.from({ length: P.N }, (_, p) => a[p * P.W + k]).sort((u, v) => u - v)[Math.floor(x * P.N)], cy = m.currentYear(), old = m.PL.floor;
+  const low = P => Math.min(...Array.from({ length: P.N }, (_, p) => P.usd[p * P.W + 10])) / m.fairUSD(m.jan1(cy + 10));
+  m.setFloor(0.3); near(low(S.paths(11, 2000)), 0.3, 1e-4, "Zufallstest: kein Kurs unter dem Band");
+  m.setFloor(0.15); near(low(S.paths(11, 2000)), 0.15, 1e-4, "Zufallstest: geänderter Faktor fürs Band wirkt sofort");
+  const a = S.strict(40, 4000); m.setFloor(0.3); ok(S.strict(40, 4000) === a, "Strenger Test: hängt nicht vom Band ab"); m.setFloor(old);
+  ok(low(a) < 0.05 && a.usd.every(x => x > 0), "Strenger Test: Kurse weit unter dem Band", low(a));
+  ok(q(a, a.usd, 30, 0.5) < 0.6 * q(S.paths(40, 4000), S.paths(40, 4000).usd, 30, 0.5), "Strenger Test: Bitcoin wächst im Mittel langsamer");
+  const e = Array.from(a.etf, Math.log), mean = e.reduce((x, y) => x + y, 0) / e.length, sd = Math.sqrt(e.reduce((x, y) => x + (y - mean) ** 2, 0) / e.length);
+  ok(Math.abs(mean) < 0.003 && sd > 0.15 && sd < 0.18, "Strenger Test: ETF schwankt um die eingetragene Rendite", [mean, sd]);
+  ok(q(a, a.etf, 5, 0.01) < 0.7 && e.every(x => x > Math.log(0.399)), "Strenger Test: ETF-Einbrüche über 30 %", q(a, a.etf, 5, 0.01));
+  // Der ETF-Faktor je Jahr wirkt in jedem Rechner genau auf die Rendite dieses Jahres, ein Faktor 1 ändert nichts
+  const none = {}, all1 = {}, crash = {}; for (let y = cy; y < cy + 90; y++) all1[y] = 1; crash[cy + 3] = 0.6;
+  const H = { btc: 0, btcSave: 0, etf: 100000, etfSave: 0, etfReturn: 5, other: 0, rent: 0, pension1: 0, need: 0, age: 40, retireAge: 60, planAge: 70, partner: false };
+  const F = { calcMode: "exit", exitMode: "fixed", exitYear: cy + 20, age: 40, endAge: 70, btc: 0, saveRate: 0, etf: 100000, etfSave: 0, needMonthly: 0, etfReturn: 5 }, D = { rate: 0, etf: 100000, etfSave: 0, etfReturn: 5, years: 10, startYear: cy + 1 };
+  for (const [n, run, v] of [["Haushaltsplan", x => BN.calc.haushalt.run(H, none, x), r => r.totals.wealthEnd], ["Haushaltsplan im Ruhestand", x => BN.calc.haushalt.run({ ...H, retireAge: 41 }, none, x), r => r.totals.wealthEnd],
+    ["FIRE", x => BN.calc.fire.run(F, none, x), r => r.endValue], ["Sparplan", x => BN.calc.dca.run(D, none, x), r => r.etf.value]]) {
+    const base = v(run()); near(v(run(all1)), base, 1e-12, n + ": ETF-Faktor 1 ändert nichts"); near(v(run(crash)), base * 0.6, 1e-9, n + ": ETF-Einbruch um 40 % in einem Jahr");
+  }
+  const n = []; const res = S.run(5, (ov, etf) => { n.push(etf); return { ok: ov[cy + 5] > 0 }; }, { N: 50 }); ok(res.rate === 1 && n.every(x => x === null), "Zufallstest um das Power Law: ETF ohne Schwankung");
+  S.run(5, (ov, etf) => { n.push(etf); return { ok: true }; }, { N: 50, strict: true }); ok(n.length === 100 && n[99][cy + 5] > 0 && n[99][cy] > 0, "Strenger Test: jeder Verlauf hat ETF-Werte für jedes Jahr");
+}
+
+{ // Vergleich: ETF-Rendite pro Jahr wie im Sparplan-Rechner
+  const v = BN.analysis.ratePath(100, 20, 7, null, 0)[19].value, g = Math.pow(1.07, 1 / 12);
+  near(v, 100 * g * (Math.pow(1.07, 20) - 1) / (g - 1), 1e-9, "Altersvorsorge-Vergleich: 7 % im Jahr sind 7 %");
 }
 
 console.log(fails ? fails + " von " + count + " Prüfungen fehlgeschlagen" : count + " Prüfungen, 0 Fehler");

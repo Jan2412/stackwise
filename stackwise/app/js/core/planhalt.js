@@ -16,6 +16,7 @@
     var add = function (id, label, J, plan) {
       var r = BN.calc.haushalt.run(J), reach = r.reachYear < r.retireYear ? null : r.reachYear, fixed = J.model === "own" && !J.custom;
       out.push({ id: id, label: label, plan: !!plan, exact: fixed, ok: r.ok, reach: reach, age: reach == null ? null : r.input.age + reach - m.currentYear(),
+        opt: id === "none" ? null : { model: J.model, own: J.ownReturn, custom: J.custom, fromToday: J.fromToday },
         perYear: id === "none" ? null : fixed ? +J.ownReturn : m.perYear(r.endYear, { model: J.model, own: J.ownReturn, custom: J.custom, fromToday: J.fromToday }),
         endReal: r.totals.wealthEndReal, gapReal: r.rows.reduce(function (a, x) { return a + x.gap / x.defl; }, 0) });
     };
@@ -38,6 +39,15 @@
     return hi / 10;
   }
 
+  /* Die feste Rendite aus needed gilt in jedem Jahr gleich. Kursmodelle steigen in den ersten Jahren viel stärker als später, deshalb kann eins
+     mit kleinerem Schnitt trotzdem reichen. → Satz dazu, "" wenn keine Zeile so aussieht */
+  function whyLess(list, n, retireYear) {
+    var m = BN.model, x = list.filter(function (r) { return r.ok && !r.exact && r.perYear != null && n != null && r.perYear < n; }).sort(function (a, b) { return a.perYear - b.perYear; })[0]; if (!x) return "";
+    var y = Math.max(retireYear, m.currentYear() + 5), early = m.perYear(y, x.opt), pct = function (v) { return BN.fmt.num(v, 1) + "\u00a0%"; };
+    return early > n ? " „" + x.label + "“ reicht mit durchschnittlich " + pct(x.perYear) + " trotzdem, weil der Kurs dort anfangs viel schneller steigt: bis " + y + " um " + pct(early) + " im Jahr, danach immer langsamer."
+      : " „" + x.label + "“ reicht mit durchschnittlich " + pct(x.perYear) + " trotzdem, weil der Kurs dort nicht jedes Jahr gleich steigt.";
+  }
+
   function end(x) { return x.ok ? BN.fmt.short(x.endReal) : "fehlen " + BN.fmt.short(x.gapReal); }
   function columns(I) {
     return [
@@ -48,8 +58,8 @@
       { label: "Am Ende (heutige Kaufkraft)", short: "Am Ende", tone: true, fmt: end }
     ];
   }
-  // Das Wichtigste in zwei Sätzen
-  function verdict(I, list) {
+  // Das Wichtigste in wenigen Sätzen
+  function verdict(I, list, retireYear) {
     var F = BN.fmt, we = I.partner ? "euer" : "dein", all = list.filter(function (x) { return x.id !== "none" && x.id !== "plan"; }), held = all.filter(function (x) { return x.ok; }).length;
     var t = (I.partner ? "Euer" : "Dein") + " Plan hält bei " + held + " von " + all.length + " Kursannahmen. ";
     if (list[list.length - 1].ok) return t + "Auch ganz ohne Bitcoin reicht " + we + " Geld bis zum Schluss.";
@@ -57,7 +67,7 @@
     return t + (n == null ? "Selbst ein sehr stark steigender Bitcoin-Kurs reicht dafür nicht immer." : n <= LOW ? "Es reicht sogar, wenn der Bitcoin-Kurs stark fällt." :
       n < 0 ? "Bitcoin darf im Schnitt um bis zu " + F.num(-n, 1) + "\u00a0% im Jahr fallen, dann reicht " + we + " Geld noch bis zum Schluss." :
       n === 0 ? "Es reicht schon, wenn der Bitcoin-Kurs so bleibt wie heute." :
-      "Bitcoin muss gleichmäßig um mindestens " + F.num(n, 1) + "\u00a0% im Jahr steigen, damit " + we + " Geld bis zum Schluss reicht.");
+      "Stiege Bitcoin jedes Jahr gleich stark, müssten es mindestens " + F.num(n, 1) + "\u00a0% im Jahr sein, damit " + we + " Geld bis zum Schluss reicht." + whyLess(list, n, retireYear));
   }
   function table(I, list) {
     var h = BN.ui.h, cs = columns(I);
@@ -69,7 +79,7 @@
   // Inhalt für Karte und Bericht: { nodes, lines }, null ohne Bitcoin im Plan
   function view(I, res) {
     if (!hasBtc(I)) return null;
-    var h = BN.ui.h, list = rows(I), text = verdict(I, list), cs = columns(I);
+    var h = BN.ui.h, list = rows(I), text = verdict(I, list, res.retireYear), cs = columns(I);
     var today = ["cycle", "median", "floor"].some(function (id) { return BN.model.fromTodayOn({ model: id, fromToday: I.fromToday }); });
     return {
       nodes: [h("p", {}, [text]), table(I, list), h("p", { class: "mut sm" }, ["Alle Zeilen rechnen mit denselben Angaben, nur der Bitcoin-Kurs ist anders. BTC-Rendite: Schnitt pro Jahr von heute bis " + res.endYear + ", vor Abzug der Inflation." +
@@ -77,5 +87,5 @@
       lines: [text, cs.map(function (c) { return c.label; }).join("\t")].concat(list.map(function (x) { return cs.map(function (c) { return c.fmt(x); }).join("\t"); }))
     };
   }
-  BN.planhalt = { RATES: RATES, LOW: LOW, HIGH: HIGH, noBtc: noBtc, hasBtc: hasBtc, rows: rows, needed: needed, view: view };
+  BN.planhalt = { RATES: RATES, LOW: LOW, HIGH: HIGH, noBtc: noBtc, hasBtc: hasBtc, rows: rows, needed: needed, whyLess: whyLess, view: view };
 })(typeof window !== "undefined" ? window : globalThis);

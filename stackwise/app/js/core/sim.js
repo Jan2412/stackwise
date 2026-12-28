@@ -1,4 +1,5 @@
-/* Monte Carlo: 10.000 Kurspfade (Jahreswerte am 1.1.) um das Power Law. Ohne DOM. */
+/* Monte Carlo: 10.000 Kurspfade (Jahreswerte am 1.1.). Ohne DOM.
+   Zwei Arten: um das Power Law (paths) und streng (strict), wo das Power Law nicht gelten muss und auch ETFs schwanken. */
 (function (root) {
   var BN = root.BN = root.BN || {};
   var M = function () { return BN.model; };
@@ -12,6 +13,9 @@
     var z = normal(r), c = 0; for (var i = 0; i < nu; i++) { var n = normal(r); c += n * n; }
     return z / Math.sqrt(c / nu) * Math.sqrt((nu - 2) / nu);
   }
+
+  // Dasselbe für ν = 4, schneller: Die Summe von vier quadrierten Normalwerten ist genau −2·ln(u1·u2)
+  function studentT4(r) { return normal(r) / Math.sqrt(-Math.log((1 - r()) * (1 - r()))); }
 
   // AR(1)-Kalibrierung: monatliche Abweichungen x = ln(P/Fair) seit 2013, hochgerechnet auf Jahresschritte
   function calibrate() {
@@ -37,7 +41,7 @@
   function paths(H, N, seed) {
     N = N || 10000; H = Math.max(1, Math.min(80, H || 40)); seed = seed || 20261220;
     var m = M(), cy = m.currentYear();
-    var key = [H, N, seed, cy, m.D.spot.USD].join("|");
+    var key = [H, N, seed, cy, m.todayDay(), m.D.spot.USD, m.PL.floor, m.PL.cap].join("|");
     if (cache && cache.key === key) return cache;
     var cal = BN.sim.calibrate(), r = rng(seed), lo = Math.log(m.PL.floor), hi = Math.log(m.PL.cap);
     var W = H + 1, out = new Float32Array(N * W), fairY = [];
@@ -56,6 +60,41 @@
     cache = { key: key, N: N, H: H, W: W, startYear: cy, usd: out, cal: cal };
     return cache;
   }
+  /* Strenger Zufallstest: Das Power Law ist nur eine Möglichkeit. Je Verlauf
+     - wächst der Fair Value ab heute mit einem Anteil g des Power Law, g gleichverteilt von 0 (gar nicht mehr) bis 1 (wie bisher),
+     - liegt der Kurs beliebig tief, ohne unteres Band, und nähert sich dem Trend nur langsam (φ = 0,8 je Jahr, Streuung σ = 0,6),
+     - schwankt der ETF: im Mittel die eingetragene Rendite, Streuung 17 % im Jahr mit seltenen Einbrüchen (Student-t, ν = 4), in Teilen
+       zusammen mit Bitcoin (Korrelation 0,3).
+     Gewählte Annahmen, bewusst vorsichtiger als die Vergangenheit, keine Schätzung. etf[p·W + k] = Faktor auf die ETF-Rendite im Jahr cy + k. */
+  var STRICT = { phi: 0.8, sigma: 0.6, etf: 0.17, rho: 0.3, min: 0.4, max: 1.6 };
+  var strictCache = null;
+  function strict(H, N, seed) {
+    N = N || 10000; H = Math.max(1, Math.min(80, H || 40)); seed = seed || 20261228;
+    var m = M(), cy = m.currentYear(), key = [H, N, seed, cy, m.todayDay(), m.D.spot.USD, m.PL.cap].join("|");
+    if (strictCache && strictCache.key === key) return strictCache;
+    var S = STRICT, mu = BN.sim.calibrate().mu, r = rng(seed), hi = Math.log(m.PL.cap), W = H + 1, usd = new Float32Array(N * W), etf = new Float32Array(N * W), trend = new Float32Array(N), grow = [], k;
+    var f0 = Math.log(m.fairUSD(m.todayDay())), x0 = Math.log(m.D.spot.USD) - f0, own = Math.sqrt(1 - S.rho * S.rho);
+    for (k = 0; k < W; k++) grow.push(Math.log(m.fairUSD(m.jan1(cy + k))) - f0);
+    for (var p = 0; p < N; p++) {
+      var g = trend[p] = r(), x = x0, o = p * W; usd[o] = m.D.spot.USD;
+      for (k = 1; k <= W; k++) {
+        var tb = studentT4(r), te = S.rho * tb + own * studentT4(r);
+        etf[o + k - 1] = Math.max(S.min, Math.min(S.max, Math.exp(S.etf * te)));   // der Schritt zum 1.1. des Jahres cy + k fällt in das Jahr davor
+        if (k === W) break;
+        x = Math.min(hi, mu + S.phi * (x - mu) + S.sigma * tb);
+        usd[o + k] = Math.exp(f0 + g * grow[k] + x);
+      }
+    }
+    strictCache = { key: key, N: N, H: H, W: W, startYear: cy, usd: usd, etf: etf, trend: trend };
+    return strictCache;
+  }
+  // ETF-Faktoren des Pfads p je Jahr, null ohne Schwankung
+  function pathEtf(P, p) {
+    if (!P.etf) return null;
+    var o = {}, base = p * P.W;
+    for (var k = 0; k < P.W; k++) o[P.startYear + k] = P.etf[base + k];
+    return o;
+  }
   // Pfad p als Funktion jahr -> USD (für Rechner: opt.override)
   function pathOverride(P, p) {
     var o = {}, base = p * P.W;
@@ -73,17 +112,19 @@
     return { years: Array.from({ length: P.W }, function (_, k) { return P.startYear + k; }), q: qs, v: res };
   }
   /* Bewertet einen Plan auf allen Pfaden.
-     evalFn(override) -> {ok:boolean, value:number[] (Wert je Jahr, optional)}
+     evalFn(override, etf) -> {ok:boolean, value:number[] (Wert je Jahr, optional)}; opts.strict = strenge Verläufe
      Ergebnis: Quote, Perzentile der value-Reihen, Beispielpfade. */
   function run(H, evalFn, opts) {
     opts = opts || {};
-    var P = paths(H, opts.N, opts.seed), ok = 0, vals = [], finals = [];
+    var P = (opts.strict ? strict : paths)(H, opts.N, opts.seed), ok = 0, vals = [], finals = [], by = P.trend ? [0, 0, 0] : null, all = [0, 0, 0];
     for (var p = 0; p < P.N; p++) {
-      var r = evalFn(pathOverride(P, p));
+      var r = evalFn(pathOverride(P, p), pathEtf(P, p));
       if (r.ok) ok++;
+      if (by) { var b = Math.min(2, Math.floor(P.trend[p] * 3)); all[b]++; if (r.ok) by[b]++; }
       if (r.value) { vals.push(r.value); finals.push({ p: vals.length - 1, v: r.value[r.value.length - 1] }); }
     }
     var out = { rate: ok / P.N, N: P.N, cal: P.cal };
+    if (by) out.byTrend = by.map(function (n, i) { return all[i] ? n / all[i] : null; });   // Quote je Drittel: Bitcoin wächst kaum noch, etwa halb so stark, fast wie bisher
     if (vals.length) {
       var L = vals[0].length, q = [[], [], [], [], []], col = new Float64Array(vals.length);
       for (var k = 0; k < L; k++) {
@@ -97,5 +138,5 @@
     return out;
   }
 
-  BN.sim = { rng: rng, calibrate: calibrate, paths: paths, pathOverride: pathOverride, percentiles: percentiles, run: run };
+  BN.sim = { rng: rng, calibrate: calibrate, paths: paths, strict: strict, STRICT: STRICT, pathEtf: pathEtf, pathOverride: pathOverride, percentiles: percentiles, run: run };
 })(typeof window !== "undefined" ? window : globalThis);

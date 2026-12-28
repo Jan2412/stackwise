@@ -155,7 +155,8 @@
       { type: "etfBuy", label: "Einmalkauf ETF", range: false, amountLabel: "Betrag", defAmount: 5000, hint: "z. B. Bonus, Erbe" }
     ],
     stress: {
-      rule: "Grün heißt: Am Ende ist dein Plan mehr wert, als du eingezahlt hast. Abstürze treffen nur Bitcoin, ETFs rechnen mit fester Rendite.",
+      etf: true,   // der strenge Zufallstest lässt auch ETFs schwanken
+      rule: "Grün heißt: Am Ende ist dein Plan mehr wert, als du eingezahlt hast. Die festen Abstürze treffen nur Bitcoin. ETFs schwanken nur im strengen Zufallstest.",
       success: function (r) { return r.ok; },
       score: function (r) { return r.total.value > 0 ? r.total.capital / r.total.value : 1e9; },
       metric: function (r) { return F.money(r.total.value) + " bei " + F.money(r.total.capital) + " Einsatz (" + F.num(r.total.multiple, 2) + "×)"; },

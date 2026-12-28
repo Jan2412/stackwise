@@ -242,7 +242,7 @@
     migrate: function () {
       var g = this.get(), v = g.v || {}; if (g.keeps || !Object.keys(v).length) { this.settle(); return; }
       if (g.on !== false) ["dca", "fire", "bbd", "entnahme", "haushalt"].forEach(function (id) {
-        var I = BN.store.get("in:" + id, null), ch = false; if (!I || !BN.store.get("plan:" + id, null)) return;
+        var I = BN.store.get("in:" + id, null), ch = false; if (!I || !BN.plans.open(id)) return;
         for (var k in v) { var f = SHARED[k] && SHARED[k].ids[id]; if (f && JSON.stringify(I[f]) !== JSON.stringify(v[k])) { I[f] = copy(v[k]); ch = true; } }
         if (ch) BN.store.set("in:" + id, I);
       });
@@ -276,7 +276,7 @@
       for (var k in STD) if (!(k in v) && !open[k]) v[k] = copy(STD[k]);
       if (!("taxRate" in v) && !open.taxRate) v.taxRate = taxOf(v.taxCountry);
       if (!("etfTax" in v) && BN.calc && BN.calc.fire && BN.calc.fire.etfRate) {   // im Haushaltsplan eingetragener Satz, sonst der übliche des Landes
-        var hi = BN.store.get("in:haushalt", {}), hh = hi.taxEtf, use = !g.std && +hh > 0 && !BN.store.get("plan:haushalt", null);
+        var hi = BN.store.get("in:haushalt", {}), hh = hi.taxEtf, use = !g.std && +hh > 0 && !BN.plans.open("haushalt");
         v.etfTax = use ? +hh : etfTax({ tax: v.taxCountry || "DE", taxRate: v.taxRate }); v.etfTf = use ? hi.etfTf : null;
       }
       if ("etfTax" in v) { var et = fillTax({ tax: v.taxCountry || "DE", taxEtf: v.etfTax, etfTf: v.etfTf }); v.etfTax = et.taxEtf; v.etfTf = et.etfTf; v.etfGross = et.etfGross; }
@@ -284,7 +284,7 @@
       v.inflation = 2;
       if (!g.std) Object.keys(SHARED.inflation.ids).some(function (id) {
         var x = BN.store.get("in:" + id, {}).inflation, c = BN.calc && BN.calc[id];
-        if (!c || x == null || own[id] || x === c.DEFAULTS.inflation || BN.store.get("plan:" + id, null)) return false;
+        if (!c || x == null || own[id] || x === c.DEFAULTS.inflation || BN.plans.open(id)) return false;
         v.inflation = x; return true;
       });
       return v;
@@ -306,7 +306,7 @@
     keyOf: function (calcId, fieldId) { for (var k in SHARED) if (SHARED[k].ids[calcId] === fieldId) return k; return null; },
     // Gemeinsame Werte in die Eingaben eines Rechners übernehmen. all: auch dort, wo ein geöffneter Plan oder ein eigener Wert gilt
     apply: function (calcId, I, all) {
-      if (!this.on() || !all && BN.store.get("plan:" + calcId, null)) return I;
+      if (!this.on() || !all && BN.plans.open(calcId)) return I;
       return this.take(calcId, I, Object.keys(SHARED).filter(function (k) { return all || k !== "inflation" || !(BN.shared.get().own || {})[calcId]; }));
     },
     take: function (calcId, I, keys) {
@@ -404,7 +404,7 @@
       this.migrate(); if (!this.on()) return [];
       var me = this, out = [], v = +me.values().inflation, own = me.get().own || {};
       ["dca", "fire", "haushalt", "entnahme", "bbd"].forEach(function (id) {
-        var c = BN.calc && BN.calc[id], I = BN.store.get("in:" + id, null), plan = !!BN.store.get("plan:" + id, null), keys;
+        var c = BN.calc && BN.calc[id], I = BN.store.get("in:" + id, null), plan = !!BN.plans.open(id), keys;
         if (!c || !I || !plan && !own[id]) return;
         I = Object.assign({}, c.DEFAULTS, me.withTax(id, plan && c.upgrade ? c.upgrade(I) : I));
         if (I.birthYear === null) delete I.birthYear;   // noch aus dem Alter abzuleiten
@@ -475,7 +475,7 @@
       this.keep(id, s);
     },
     apply: function (id, I) {
-      var fs = this.CALCS[id], me = this; if (!fs || BN.store.get("plan:" + id, null)) return I;
+      var fs = this.CALCS[id], me = this; if (!fs || BN.plans.open(id)) return I;
       var v = this.values(I), s = this.src(id), def = BN.calc[id].DEFAULTS;
       fs.forEach(function (f) {
         if (s[f] !== "mine" && (s[f] || me.OFFER[f] || !me.is(f, I[f], def[f]))) return;
@@ -499,7 +499,7 @@
     return "birthYear" in cfg.calc.DEFAULTS ? BN.model.ages(BN.model.birth(I, BN.model.currentYear())) : I;
   }
   // Ohne geöffneten Plan bekommen laufende Eingaben auch geänderte Voreinstellungen (calc.renew), gespeicherte Pläne rechnen wie bisher
-  function current(cfg, I) { return cfg.calc.renew && !BN.store.get("plan:" + cfg.id, null) ? cfg.calc.renew(I) : upgrade(cfg, I); }
+  function current(cfg, I) { return cfg.calc.renew && !BN.plans.open(cfg.id) ? cfg.calc.renew(I) : upgrade(cfg, I); }
 
   function load(cfg) {
     BN.shared.migrate();
@@ -512,7 +512,7 @@
   }
 
   function render(el, cfg) {
-    var S = { I: load(cfg), mode: BN.store.get("mode:" + cfg.id, "simple"), view: BN.store.get("view:" + cfg.id, "chart"), chartTab: 0, whatif: {}, planId: BN.store.get("plan:" + cfg.id, null) };
+    var S = { I: load(cfg), mode: BN.store.get("mode:" + cfg.id, "simple"), view: BN.store.get("view:" + cfg.id, "chart"), chartTab: 0, whatif: {}, planId: BN.plans.open(cfg.id) };
     S.I.cur = BN.state.cur;
 
     function effective() {
@@ -881,14 +881,15 @@
       var list = BN.stress.scenarios(cfg, I), lim = BN.stress.limit(cfg, I);
       return { list: list, held: list.filter(function (s) { return s.ok; }).length, limit: lim.v, limitYear: lim.year };
     },
-    monteCarlo: function (cfg, I) {
+    // strict = strenger Zufallstest (core/sim.js), sonst Verläufe um das Power Law
+    monteCarlo: function (cfg, I, strict) {
       var r0 = cfg.calc.run(I), H = r0.endYear - BN.model.currentYear();
-      return BN.sim.run(H, function (ov) { var r = cfg.calc.run(I, ov); return { ok: cfg.stress.success(r), value: cfg.stress.value(r) }; });
+      return BN.sim.run(H, function (ov, etf) { var r = cfg.calc.run(I, ov, etf); return { ok: cfg.stress.success(r), value: cfg.stress.value(r) }; }, { strict: strict });
     }
   };
 
   function openStress(cfg, S, startTab) {
-    var tab = startTab || "overview", I = Object.assign({}, S.I, { cur: BN.state.cur }), mc = null, pick = "worst", myCrashes = (S.I.userCrashes || []).slice();
+    var tab = startTab || "overview", I = Object.assign({}, S.I, { cur: BN.state.cur }), mcs = null, strict = true, pick = "worst", myCrashes = (S.I.userCrashes || []).slice();
     var body = h("div");
     var plan = cfg.calc.run(I), years = plan.rows.map(function (r) { return r.year; });
     function lineCfg(series) {
@@ -896,6 +897,7 @@
         options: { scales: { x: {}, y: { ticks: { callback: function (v) { return cfg.stress.axis ? cfg.stress.axis(v) : BN.fmt.short(v); } } } } } };
     }
     function draw() {
+      var mc = mcs && mcs[strict ? 0 : 1];
       BN.ui.clearCharts(); body.innerHTML = "";
       body.appendChild(BN.ui.tabs([{ id: "overview", label: "Überblick" }, { id: "own", label: "Eigener Crash" }, { id: "mc", label: "Monte Carlo" }], function (t) { tab = t; draw(); }, tab));
       body.appendChild(h("p", { class: "mut sm" }, ["Was passiert im Crash? Wo bricht mein Plan? Wie wahrscheinlich geht er auf? Gerechnet mit deinen Eingaben. " + cfg.stress.rule]));
@@ -904,7 +906,7 @@
         body.appendChild(BN.ui.kpis([
           { label: "Szenarien gehalten", value: ov.held + " von " + ov.list.length, sub: "feste Szenarien", tone: ov.held === ov.list.length ? "good" : ov.held >= 3 ? "warn" : "bad" },
           { label: "Belastungsgrenze", value: ov.limit <= 0 ? "kein Puffer" : "−" + Math.round(ov.limit * 100) + "\u00a0%", sub: ov.limitYear ? "zusätzlicher Absturz im ungünstigsten Jahr (" + ov.limitYear + ")" : "", tone: ov.limit <= 0 ? "bad" : ov.limit < 0.5 ? "warn" : "good" },
-          { label: "Monte Carlo", value: mc ? Math.round(mc.rate * 100) + "\u00a0%" : "–", sub: mc ? "von 10.000 Verläufen gehen auf" : "noch nicht gerechnet" }
+          { label: "Strenger Zufallstest", value: mcs ? Math.round(mcs[0].rate * 100) + "\u00a0%" : "–", sub: mcs ? "von 10.000 Verläufen gehen auf" : "noch nicht gerechnet" }
         ]));
         body.appendChild(h("h3", {}, ["Dein Plan gegen: " + sel.label]));
         body.appendChild(BN.ui.chart(lineCfg([{ label: "Plan", data: cfg.stress.value(plan), color: "grey" }, { label: sel.label, data: cfg.stress.value(sel.res), color: "bad" }]), 260));
@@ -944,10 +946,14 @@
         body.appendChild(h("p", {}, [h("b", {}, ["Ergebnis: "]), cfg.stress.metric(r2) + (cfg.stress.success(r2) ? " – dein Plan hält." : " – dein Plan hält nicht.")]));
         function save() { S.I.userCrashes = myCrashes; BN.store.set("in:" + cfg.id, S.I); }
       } else {
-        var go = h("button", { class: "btn pri", onclick: function () { go.textContent = "Rechne …"; go.disabled = true; setTimeout(function () { var t = Date.now(); mc = BN.stress.monteCarlo(cfg, I); mc.ms = Date.now() - t; draw(); }, 30); } }, [mc ? "Neu rechnen (10.000 Kursverläufe)" : "Monte Carlo starten (10.000 Kursverläufe)"]);
-        body.appendChild(h("div", { class: "row" }, [go, mc ? h("span", { class: "mut sm" }, [" 10.000 Kursverläufe in " + (mc.ms / 1000).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " Sekunden gerechnet."]) : null]));
+        var go = h("button", { class: "btn pri", onclick: function () { go.textContent = "Rechne …"; go.disabled = true; setTimeout(function () { var t = Date.now(); mcs = [BN.stress.monteCarlo(cfg, I, true), BN.stress.monteCarlo(cfg, I)]; mcs.ms = Date.now() - t; draw(); }, 30); } }, [mc ? "Neu rechnen (2 × 10.000 Kursverläufe)" : "Monte Carlo starten (2 × 10.000 Kursverläufe)"]);
+        body.appendChild(h("div", { class: "row" }, [go, mc ? h("span", { class: "mut sm" }, [" 20.000 Kursverläufe in " + (mcs.ms / 1000).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + " Sekunden gerechnet."]) : null]));
         if (mc) {
+          body.appendChild(BN.ui.tabs([{ id: "s", label: "Streng: " + Math.round(mcs[0].rate * 100) + "\u00a0%" }, { id: "p", label: "Power Law gilt weiter: " + Math.round(mcs[1].rate * 100) + "\u00a0%" }], function (t) { strict = t === "s"; draw(); }, strict ? "s" : "p"));
           body.appendChild(h("div", { class: "hero t-" + (mc.rate >= 0.8 ? "good" : mc.rate >= 0.5 ? "warn" : "bad") }, [h("div", { class: "hv" }, [Math.round(mc.rate * 100) + "\u00a0%"]), h("div", { class: "hl" }, [cfg.stress.mcLabel])]));
+          if (mc.byTrend) body.appendChild(BN.ui.kpis([["Bitcoin wächst kaum noch", "unter einem Drittel des Power Law"], ["Bitcoin wächst etwa halb so stark", "ein bis zwei Drittel des Power Law"], ["Bitcoin wächst fast wie bisher", "über zwei Drittel des Power Law"]].map(function (x, i) {
+            var q = mc.byTrend[i]; return { label: x[0], value: Math.round(q * 100) + "\u00a0%", sub: x[1], tone: q >= 0.8 ? "good" : q >= 0.5 ? "warn" : "bad" };
+          })));
           var q = mc.q, log = cfg.stress.logScale, lo = null, ran = false, at = function (a) { return a; };
           if (log) {   // 0 € gibt es auf der logarithmischen Skala nicht: aufgebrauchte Verläufe laufen am unteren Rand weiter, statt abzubrechen
             var all = [].concat(q[0], q[2], q[4], cfg.stress.value(plan), mc.good, mc.bad).filter(function (v) { return v > 0; });
@@ -970,7 +976,13 @@
             { label: "Wert " + years[fy] + ", schlechte 10 %", value: fmtv(q[0][fy]) }, { label: "Wert " + years[fy] + ", Mitte", value: fmtv(q[2][fy]) }, { label: "Wert " + years[fy] + ", gute 10 %", value: fmtv(q[4][fy]) },
             { label: "Wert " + years[ly] + ", schlechte 10 %", value: fmtv(q[0][ly]) }, { label: "Wert " + years[ly] + ", Mitte", value: fmtv(q[2][ly]) }, { label: "Wert " + years[ly] + ", gute 10 %", value: fmtv(q[4][ly]) }
           ]));
-          body.appendChild(h("p", { class: "mut sm" }, ["Monte Carlo würfelt 10.000 Verläufe mit der bisherigen Schwankung von Bitcoin um das Power Law (seltene große Sprünge inklusive, Kurs bleibt zwischen unterem Band und 4× Fair Value) und zählt, wie oft dein Plan aufgeht. Jeder Klick rechnet dieselben Verläufe, so ist ein Vergleich fair." + (I.model === "own" ? " Deine eigene Rendite geht hier nicht ein: Auf lange Sicht steigen die Verläufe mit dem Power Law, meist deutlich stärker." : todayOn(I) ? " „Ab heutigem Kurs rechnen“ wirkt hier nicht, die Verläufe starten ohnehin beim heutigen Kurs." : "")]));
+          var own = I.model === "own";
+          body.appendChild(h("p", { class: "mut sm" }, strict ?
+            ["Der strenge Test nimmt an, dass das Power Law nicht gelten muss. In jedem Verlauf wächst Bitcoin auf lange Sicht irgendwo zwischen gar nicht mehr und so stark wie bisher, jede Stärke ist gleich wahrscheinlich. Der Kurs darf unter das untere Band fallen und jahrelang dort bleiben." +
+              (cfg.stress.etf ? " ETFs bringen im Mittel deine eingetragene Rendite, schwanken aber und brechen manchmal um 30 % oder mehr ein, manchmal zusammen mit Bitcoin." : "") + " Das sind bewusst vorsichtige Annahmen, keine Vorhersage: Die Prozentzahl hilft vor allem beim Vergleichen von Plänen." + (own ? " Deine eigene Rendite geht hier nicht ein." : "")] :
+            ["Hier gilt das Power Law in allen 10.000 Verläufen weiter. Gewürfelt wird die bisherige Schwankung darum herum, der Kurs bleibt zwischen unterem Band und 4× Fair Value und kehrt immer wieder zum Fair Value zurück." + (cfg.stress.etf ? " ETFs rechnen mit fester Rendite." : "") + " Das Ergebnis ist deshalb eher zu günstig." +
+              (own ? " Deine eigene Rendite geht hier nicht ein: Auf lange Sicht steigen die Verläufe mit dem Power Law, meist deutlich stärker." : todayOn(I) ? " „Ab heutigem Kurs rechnen“ wirkt hier nicht, die Verläufe starten ohnehin beim heutigen Kurs." : "")]));
+          body.appendChild(h("p", { class: "mut sm" }, ["Jeder Klick rechnet dieselben Verläufe, so ist ein Vergleich fair."]));
         }
       }
     }

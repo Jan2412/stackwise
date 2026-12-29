@@ -60,6 +60,14 @@
   }
   function potOf(D, items, it) { return D.pots.find(function (p) { return item(p, items) === it; }) || null; }
 
+  /* Töpfe „Für später ausgeben“ als Rücklage fürs Haus, wenn der Haushaltsplan einen Verkauf rechnet: { have, rate (in zwölf Monaten), names }, null ohne solche Töpfe.
+     Töpfe für Sondertilgungen fehlen: Die Sondertilgung steht beim Kredit und fällt mit ihm weg. */
+  function spendPots(D, items, today, fx) {
+    var ps = D.pots.filter(function (p) { return p.use === "ausgabe"; }); if (!ps.length) return null;
+    var m = V().monthAdd(ym(today), 12);
+    return { names: ps.map(function (p) { return p.name || "Topf"; }), have: ps.reduce(function (a, p) { return a + (status(p, items, today, fx).have || 0); }, 0), rate: ps.reduce(function (a, p) { return a + rate(p, m); }, 0) };
+  }
+
   function planRuns(it, m) { var q = it && it.type === "etf" ? it.plan : null; return !!q && !!q.start && m >= q.start && (!q.end || m <= q.end); }
   // Die Rate dieses Monats fehlt noch im Bestand, wenn der Sparplan sie erst in den nächsten Tagen kauft. Sonst gilt sie als enthalten
   function openNow(it, today) {
@@ -194,6 +202,6 @@
     ["pots", "tasks", "notes"].forEach(function (k) { var ids = {}; cur[k].forEach(function (x) { ids[x.id] = 1; }); cur[k] = cur[k].concat(add[k].filter(function (x) { return !ids[x.id]; })); });
     if (!cur.budget.length) cur.budget = add.budget; return cur;
   }
-  BN.anlageplan = { USES: USES, clean: clean, data: data, empty: empty, rates: rates, rate: rate, budget: budget, first: first, total: total, periods: periods, item: item, loan: loan, potOf: potOf, openNow: openNow, itemRate: itemRate, nextExtra: nextExtra, status: status,
+  BN.anlageplan = { spendPots: spendPots, USES: USES, clean: clean, data: data, empty: empty, rates: rates, rate: rate, budget: budget, first: first, total: total, periods: periods, item: item, loan: loan, potOf: potOf, openNow: openNow, itemRate: itemRate, nextExtra: nextExtra, status: status,
     reviewMonths: reviewMonths, planned: planned, review: review, savingsPlan: savingsPlan, inSync: inSync, task: task, tasks: tasks, check: check, uncheck: uncheck, merge: merge };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -11,6 +11,14 @@
     return sep ? a.join(sep) : a.length > 1 ? a.slice(0, -1).join(", ") + " und " + a[a.length - 1] : a[0];
   };
 
+  // Beim Einschalten des Verkaufs: Wert, Wertänderung und zugeordnete Kredite aus dem Gesamtvermögen
+  var startSale = function (I) {
+    var V = BN.vermoegen, x = V && V.homeForCalc(V.data(), new Date()); if (!x) return;
+    if (!(+I.homeValue > 0)) I.homeValue = Math.round(x.value * BN.model.fx(BN.state.cur) / BN.model.fx("EUR"));
+    if (x.growth != null && I.homeGrowth === C.DEFAULTS.homeGrowth) I.homeGrowth = x.growth;
+    I.homeLoans = x.loans;
+  };
+
   // Mit Partner: Jahr des gemeinsamen Ruhestands und wie alt der Partner dann ist
   var joint = function (I) {
     var cy = BN.model.currentYear(), n = Math.max(1, I.retireAge - I.age);
@@ -29,9 +37,17 @@
   var planText = function (I) {
     return [shifts(I) ? "Bitcoin höchstens " + F.num(I.btcMax, 0) + "\u00a0%" + (I.btcShift === "step" ? " ab " + (I.btcFrom || BN.model.currentYear() + 1) + " schrittweise" : " ab dem Ruhestand") : "", +I.cutPct > 0 ? "−" + F.num(I.cutPct, 0) + "\u00a0% in knappen Jahren" : ""].filter(Boolean).join(" · ") || "nicht eingerechnet";
   };
+  var sells = function (I) { return !!I.sellHome; };
+  var sellYear = function (I) { return I.sellWhen === "year" && +I.sellYear ? Math.max(BN.model.currentYear() + 1, +I.sellYear) : joint(I).year; };
+  // Kredite, die der Verkauf ablöst: die der Immobilie zugeordneten, sonst alle
+  var homeLoans = function (I) { return (I.loans || []).filter(function (x) { return !I.homeLoans || I.homeLoans.indexOf(x.id) >= 0; }); };
+  var saleText = function (r, I) {
+    var s = r.sale; if (!s) return "";
+    return " Der Verkauf der Immobilie bringt " + s.year + " nach Kosten" + (s.debt > 0 ? " und Restschuld " : " ") + F.money(s.net) + (+I.homeRent > 0 ? ", danach " + (I.partner ? "zahlt ihr" : "zahlst du") + " Miete (heute " + F.money(I.homeRent) + " im Monat)." : ". Die Miete danach fehlt noch in " + (I.partner ? "euren" : "deinen") + " Angaben.");
+  };
   // Sätze beim Ergebnis: Was wurde umgeschichtet, wie oft gespart?
   var measures = function (r, I) {
-    var t = r.totals, a = "", first = r.rows.find(function (x) { return x.cut > 0; }), s = r.rows.filter(function (x) { return x.shift > 0; });
+    var t = r.totals, a = saleText(r, I), first = r.rows.find(function (x) { return x.cut > 0; }), s = r.rows.filter(function (x) { return x.shift > 0; });
     if (s.length) a += " Der Plan schichtet " + (s.length > 1 ? "zwischen " + s[0].year + " und " + s[s.length - 1].year : s[0].year) + " insgesamt " + F.money(t.shift) + " aus Bitcoin in ETFs um" + (t.shiftTax >= 0.5 ? ", davon gehen " + F.money(t.shiftTax) + " Steuer ab" : "") + ".";
     else if (shifts(I) && hasBtc(I)) a += " Umschichten muss der Plan nie, Bitcoin bleibt unter dem Höchstanteil.";
     if (first) a += " In " + (t.cutYears === 1 ? "einem Jahr (" + first.year + ")" : t.cutYears + " Jahren, zum ersten Mal " + first.year + ",") + " wird es knapp, dann rechnet er mit " + F.num(I.cutPct, 0) + "\u00a0% weniger Ausgaben.";
@@ -43,11 +59,11 @@
     id: "haushalt", title: "Haushaltsplan", group: "Rechner", pro: true,
     lead: "Bitcoin, ETF, Renten und Miete in einem Plan: Wer bezahlt im Ruhestand was – und reicht es bis zum Schluss?",
     help: "<p>Bis zum Ruhestand sparst du in Bitcoin und ETFs – vom laufenden Jahr zählen die Monate, die noch kommen; die Rate dieses Monats steckt schon in deinem Bestand. Bitcoin kaufst du dabei zum Kurs vom 1. Januar des jeweiligen Jahres (im laufenden Jahr zum heutigen Kurs), der ETF-Sparbetrag zählt im Schnitt ab der Jahresmitte, weil du monatlich sparst. Mit Partner gibt es einen gemeinsamen Beginn, den du als dein Alter angibst: Bis dahin laufen alle Sparraten weiter, ab dann deckt der Plan den Bedarf für euch beide. Die Renten können für jede Person ab einem anderen Alter beginnen. Ab dem Ruhestand deckt der Plan euren Bedarf jedes Jahr in fester Reihenfolge: zuerst Renten, Miete und Nebenverdienst, dann Verkäufe aus ETF und weiteren Anlagen, erst danach Bitcoin (zum Kurs vom 1. Januar). Was dann noch fehlt, ist die <b>Lücke</b>. Im Ruhestand gibst du das Geld übers Jahr verteilt aus, deshalb rechnet der Plan die Entnahme aus dem Depot zur Jahresmitte.</p><p>Unter „Umschichten und sparen“ kannst du den Bitcoin-Anteil begrenzen. Was am 1. Januar darüber liegt, verkauft der Plan, zieht die Steuer ab und legt den Rest in ETFs an. Dort kannst du auch einstellen, um wie viel Prozent deine Ausgaben in knappen Jahren sinken.</p>" +
-      "<p>Laufende Kredite aus dem Gesamtvermögen kommen ab dem Ruhestand zum Bedarf dazu, mit Zinsbindung und Sondertilgungen, bis zur letzten Zahlung. Kreditraten steigen nicht mit der Inflation. Auf Wunsch löst der Plan die Restschuld am 1. Januar des ersten Ruhestandsjahres ab. Vor dem Ruhestand zahlst du die Rate aus deinem laufenden Haushalt.</p><p>Bedarf, Renten und Miete gibst du in heutiger Kaufkraft an; sie steigen mit der Inflation. Mieteinnahmen vor dem Ruhestand fließen in deinen laufenden Haushalt, nicht ins Vermögen. Überschüsse im Ruhestand (Einkünfte größer als Bedarf) fließen ins Depot. Steuern sind stark vereinfacht: ein pauschaler Abzug auf Renten und Miete (Standard 0), ein Satz auf den Gewinnanteil bei ETF-Verkäufen (Standard 26,375 % mit 30 % Teilfreistellung, also 18,46 %; Gewinne vor Planbeginn zählen nicht) und einer für Bitcoin (0 % = in Deutschland nach einem Jahr Haltedauer steuerfrei). Steht der Rentenbeginn schon fest, trägst du den Monat ein, im ersten Jahr zählen dann nur die Monate ab dort. Statt mit der Inflation können die Renten auch um einen eigenen Satz steigen. Der Plan läuft, bis beide das Planungsalter erreicht haben; Renten laufen bis zum Ende weiter (keine Hinterbliebenen-Regeln).</p><p>Die Krankenversicherung zwischen Ruhestand und Rente trägst du je Person extra ein. Sie kommt bis zum jeweiligen Rentenalter zum Bedarf dazu und steigt mit der Inflation. Ab der Rente gehen die Beiträge von der Rente ab. Trag die Renten deshalb nach Abzügen ein oder stell den Abzug auf Renten ein.</p><p>Die eingetragene Rente gilt für Beiträge bis zum Rentenalter. Beginnt der Ruhestand früher, schätzt der Plan die kleinere Rente: Es zählt, was heute schon erreicht ist, und vom Rest der Anteil der Jahre bis zum Ruhestand. Ist der heutige Stand nicht eingetragen, nimmt der Plan gleichmäßige Beiträge ab 20 an.</p>",
+      "<p>Laufende Kredite aus dem Gesamtvermögen kommen ab dem Ruhestand zum Bedarf dazu, mit Zinsbindung und Sondertilgungen, bis zur letzten Zahlung. Verkaufst du die Immobilie, löst der Erlös ihre Kredite ab. Kreditraten steigen nicht mit der Inflation. Auf Wunsch löst der Plan die Restschuld am 1. Januar des ersten Ruhestandsjahres ab. Vor dem Ruhestand zahlst du die Rate aus deinem laufenden Haushalt.</p><p>Bedarf, Renten und Miete gibst du in heutiger Kaufkraft an; sie steigen mit der Inflation. Mieteinnahmen vor dem Ruhestand fließen in deinen laufenden Haushalt, nicht ins Vermögen. Überschüsse im Ruhestand (Einkünfte größer als Bedarf) fließen ins Depot. Steuern sind stark vereinfacht: ein pauschaler Abzug auf Renten und Miete (Standard 0), ein Satz auf den Gewinnanteil bei ETF-Verkäufen (Standard 26,375 % mit 30 % Teilfreistellung, also 18,46 %; Gewinne vor Planbeginn zählen nicht) und einer für Bitcoin (0 % = in Deutschland nach einem Jahr Haltedauer steuerfrei). Steht der Rentenbeginn schon fest, trägst du den Monat ein, im ersten Jahr zählen dann nur die Monate ab dort. Statt mit der Inflation können die Renten auch um einen eigenen Satz steigen. Der Plan läuft, bis beide das Planungsalter erreicht haben; Renten laufen bis zum Ende weiter (keine Hinterbliebenen-Regeln).</p><p>Die Krankenversicherung zwischen Ruhestand und Rente trägst du je Person extra ein. Sie kommt bis zum jeweiligen Rentenalter zum Bedarf dazu und steigt mit der Inflation. Ab der Rente gehen die Beiträge von der Rente ab. Trag die Renten deshalb nach Abzügen ein oder stell den Abzug auf Renten ein.</p><p>Die eingetragene Rente gilt für Beiträge bis zum Rentenalter. Beginnt der Ruhestand früher, schätzt der Plan die kleinere Rente: Es zählt, was heute schon erreicht ist, und vom Rest der Anteil der Jahre bis zum Ruhestand. Ist der heutige Stand nicht eingetragen, nimmt der Plan gleichmäßige Beiträge ab 20 an.</p>",
     calc: C,
     holds: BN.planhalt.view,
     // Beim Einschalten ist der Partner zunächst so alt wie du, alles andere trägst du ein
-    onInput: function (I, id) { if (id === "btcShift" && I.btcShift === "step" && !(I.btcFrom > BN.model.currentYear())) I.btcFrom = BN.model.currentYear() + 1; if (id === "partner" && I.partner && I.partnerBirthYear == null) { I.partnerBirthYear = I.birthYear; I.partnerAge = I.age; } return I; },
+    onInput: function (I, id) { if (id === "btcShift" && I.btcShift === "step" && !(I.btcFrom > BN.model.currentYear())) I.btcFrom = BN.model.currentYear() + 1; if (id === "sellHome" && I.sellHome) startSale(I); if (id === "sellWhen" && I.sellWhen === "year" && !(I.sellYear > BN.model.currentYear())) I.sellYear = joint(I).year; if (id === "partner" && I.partner && I.partnerBirthYear == null) { I.partnerBirthYear = I.birthYear; I.partnerAge = I.age; } return I; },
     // Der eigene Bestand umfasst alle Wallets, solange keine dem Partner zugeordnet ist
     hint: function (I, v) {
       if (!I.partner || !(I.partnerBtc > 0) || v.partnerBtc != null || !(v.btc > 0) || !BN.holding.same("btc", I.btc, v.btc) || BN.ledger.store.wallets().length < 2) return null;
@@ -65,6 +81,7 @@
         ["Wir gehen gemeinsam in den Ruhestand, wenn ich ", { f: "retireAge" }, " bin (" + J.year + ", mein Partner ist dann " + J.age2 + "), und brauchen dann "] :
         ["Mit ", { f: "retireAge" }, " gehe ich in den Ruhestand und brauche dann "], [{ f: "need" }, " (heutige Kaufkraft). Ab ", BN.pensionFrom(I, false), " bekomme ich ", { f: "pension1" }, " Rente"], +I.rent > 0 ? [", dazu ", { f: "rent" }, " Mieteinnahmen."] : ["."]);
       if (I.partner) s = s.concat([" Mein Partner ist Jahrgang ", { f: "partnerBirthYear" }, " (" + I.partnerAge + " Jahre), hat ", { f: "partnerBtc" }, ", spart ", { f: "partnerBtcSave" }, " in Bitcoin und bekommt ab ", BN.pensionFrom(I, true), " ", { f: "pension2" }, " Rente."]);
+      if (sells(I)) s = s.concat([(I.partner ? " Unsere" : " Meine") + " Immobilie verkaufe ich " + sellYear(I) + (+I.homeRent > 0 ? ", danach " + (I.partner ? "zahlen wir " : "zahle ich ") + F.money(I.homeRent) + " Miete im Monat (heutiger Betrag)." : ".")]);
       return s.concat([" Rechne bis Alter ", { f: "planAge" }, "."]);
     },
     fields: function (I) {
@@ -115,7 +132,20 @@
           { id: "btcMax", label: "Höchstanteil Bitcoin am Vermögen", type: "pct", dec: 0, min: 0, max: 100, show: shifts, note: "Welcher Anteil am besten trägt, zeigt der Vergleich unter dem Plan." },
           { id: "btcFrom", label: "Beginn", type: "year", min: cy + 1, max: cy + 60, show: function (I) { return I.btcShift === "step"; }, note: "Erstes Jahr, in dem umgeschichtet wird." },
           { id: "cutPct", label: "In knappen Jahren weniger ausgeben", type: "pct", dec: 0, min: 0, max: 60, note: +I.cutPct > 0 ? "Aus " + F.money(I.need) + " werden dann " + F.money(I.need * (1 - I.cutPct / 100)) + " im Monat." : "0 % heißt: Die Ausgaben bleiben immer gleich.",
-            help: "Knapp ist ein Jahr, wenn das Vermögen am 1. Januar für alles, was nach Renten und Miete bis zum Planende noch zu zahlen ist, nur mit mehr als 2 % Rendite über der Inflation reichen würde. Dann senkt der Plan den Bedarf in diesem Jahr um den Prozentsatz. Kreditraten und Krankenversicherung bleiben gleich. Erholt sich das Vermögen, gilt wieder der volle Bedarf." }
+            help: "Knapp ist ein Jahr, wenn das Vermögen am 1. Januar für alles, was nach Renten und Miete bis zum Planende noch zu zahlen ist, nur mit mehr als 2 % Rendite über der Inflation reichen würde. Dann senkt der Plan den Bedarf in diesem Jahr um den Prozentsatz. Kreditraten, eigene Miete und Krankenversicherung bleiben gleich. Erholt sich das Vermögen, gilt wieder der volle Bedarf." }
+        ] },
+        { label: "Immobilie verkaufen", inSimple: true, open: sells(I), sub: function (I) { return sells(I) ? sellYear(I) + " · " + F.money(I.homeValue) + " · dann Miete " + F.money(I.homeRent) : "nicht geplant"; }, items: [
+          { id: "sellHome", label: "Selbst bewohnte Immobilie verkaufen und zur Miete wohnen", type: "check", help: "Der Plan verkauft die Immobilie am 1. Januar, zieht Kosten und Restschuld ab und legt den Rest an. Ab dann kommt die Miete zum Bedarf dazu. Unter dem Plan siehst du den Vergleich mit dem Behalten." },
+          { id: "sellWhen", label: "Zeitpunkt", type: "seg", show: sells, options: [{ v: "retire", l: "Zum Ruhestand" }, { v: "year", l: "In einem bestimmten Jahr" }], note: function (I) { return "Verkauf am 1. Januar " + sellYear(I) + "." + (I.sellWhen === "year" ? "" : " Verschiebst du den Ruhestand, wandert der Verkauf mit."); } },
+          { id: "sellYear", label: "Jahr des Verkaufs", type: "year", min: cy + 1, max: cy + 80, show: function (I) { return sells(I) && I.sellWhen === "year"; } },
+          { id: "homeValue", mine: true, label: "Wert der Immobilie heute", type: "money", min: 0, show: sells },
+          { id: "homeGrowth", label: "Wertänderung der Immobilie pro Jahr", type: "pct", dec: 1, min: -10, max: 15, show: sells, help: "Vor Abzug der Inflation. So viel wie die Inflation heißt: Der Wert bleibt in heutiger Kaufkraft gleich." },
+          { id: "sellCost", label: "Kosten des Verkaufs", type: "pct", dec: 1, min: 0, max: 30, show: sells, help: "In Prozent des Verkaufspreises, zum Beispiel für Makler, Löschung der Grundschuld und eine Vorfälligkeitsentschädigung an die Bank. Eine Steuer auf den Gewinn rechnet der Plan nicht. In Deutschland ist der Verkauf einer durchgehend selbst bewohnten Immobilie meist steuerfrei. War sie zwischendurch vermietet und liegt der Kauf weniger als zehn Jahre zurück, frag nach." },
+          { id: "homeRent", label: "Miete danach pro Monat (heutiger Betrag)", type: "money", suffix: mon(), min: 0, show: sells, help: "Kaltmiete für eine passende Wohnung, in heutigen Preisen. Heizung, Strom und Nebenkosten zahlst du auch als Eigentümer, sie gehören in den Bedarf." },
+          { id: "homeRentRise", label: "Miete steigt pro Jahr um", type: "pct", dec: 1, min: 0, max: 15, show: sells },
+          { id: "homeCost", label: "Eigentümerkosten, die wegfallen, pro Monat", type: "money", suffix: mon(), min: 0, show: sells, help: "Zum Beispiel Instandhaltung und nicht umlegbares Hausgeld, in heutiger Kaufkraft. Trag nur ein, was in deinem Bedarf steckt, denn der Plan zieht es dort ab. Die Kreditrate gehört nicht dazu, sie fällt von selbst weg." },
+          { id: "sellTo", label: "Erlös anlegen in", type: "seg", show: sells, options: [{ v: "etf", l: "ETF" }, { v: "other", l: "Weitere Anlagen" }, { v: "btc", l: "Bitcoin" }],
+            note: function (I) { var l = homeLoans(I).map(function (x) { return x.name; }); return l.length ? "Vorher löst der Erlös ab: " + l.join(", ") + "." + (!I.homeLoans && l.length > 1 ? " Kein Kredit ist einer selbst bewohnten Immobilie zugeordnet, deshalb zählen alle. Zuordnen kannst du sie im Gesamtvermögen." : "") : "Laufende Kredite stehen nicht im Plan, der ganze Erlös wird angelegt."; } }
         ] },
         BN.kvFields("Ruhestand"),
         BN.loanFields("Ruhestand"),
@@ -198,7 +228,7 @@
       var money = function (c) { return c.dataset.label + ": " + F.money(c.parsed.y); };
       var all = r.rows.map(function (x) { return x.year; });
       return [
-        { label: "Wer zahlt was", note: "Ruhestandsjahre ab " + r.retireYear + ", in heutiger Kaufkraft. Reihenfolge: " + incTxt(I) + ", dann ETF/Anlagen, dann Bitcoin. Rot: was fehlt." + (r.totals.loan > 0 ? (I.loanMode === "payoff" ? " Im ersten Jahr kommt die Ablösung deiner Kredite dazu." : " Laufende Kreditraten sind im Bedarf enthalten.") : "") + (r.totals.kv > 0 ? " Die Krankenversicherung bis zur Rente ist im Bedarf enthalten." : "") + (rr.some(function (x) { return x.surplus > 0; }) ? " Übersteigen die Einkünfte den Bedarf, fließt der Rest ins Depot." : ""), config: {
+        { label: "Wer zahlt was", note: "Ruhestandsjahre ab " + r.retireYear + ", in heutiger Kaufkraft. Reihenfolge: " + incTxt(I) + ", dann ETF/Anlagen, dann Bitcoin. Rot: was fehlt." + (r.totals.loan > 0 ? (I.loanMode === "payoff" ? " Im ersten Jahr kommt die Ablösung deiner Kredite dazu." : " Laufende Kreditraten sind im Bedarf enthalten.") : "") + (r.totals.kv > 0 ? " Die Krankenversicherung bis zur Rente ist im Bedarf enthalten." : "") + (r.sale && +I.homeRent > 0 ? " Ab " + r.sale.year + " gehört deine eigene Miete zum Bedarf." : "") + (rr.some(function (x) { return x.surplus > 0; }) ? " Übersteigen die Einkünfte den Bedarf, fließt der Rest ins Depot." : ""), config: {
           type: "bar", data: { labels: yrs, datasets: ds },
           options: { scales: { x: { stacked: true }, y: { stacked: true, ticks: { callback: function (v) { return F.short(v); } } } }, plugins: { tooltip: { callbacks: { label: money } } } }
         } },
@@ -224,10 +254,12 @@
         { id: "need", label: "Bedarf", fmt: function (x) { return F.money(x.need); } },
         { id: "loan", label: "davon Kredite", short: "Kredite", fmt: function (x) { return x.loan ? F.money(x.loan) : "–"; }, def: r.totals.loan > 0 },
         { id: "kv", label: "davon Krankenversicherung", short: "Krankenvers.", fmt: function (x) { return x.kv ? F.money(x.kv) : "–"; }, def: r.totals.kv > 0 },
+        { id: "homeRent", label: "eigene Miete", fmt: function (x) { return x.homeRent > 0 ? F.money(x.homeRent) : "–"; }, def: !!r.sale, added: !!r.sale },
+        { id: "sale", label: "Erlös aus der Immobilie", short: "Erlös", fmt: function (x) { return x.sale ? F.money(x.sale) : "–"; }, def: !!r.sale, added: !!r.sale },
         { id: "p1", label: "Rente (du)", fmt: function (x) { return F.money(x.p1); } },
         { id: "p2", label: "Rente Partner", fmt: function (x) { return F.money(x.p2); }, def: !!I.partner },
         { id: "inc2", label: "Einkommen Partner", short: "Eink. Partner", fmt: function (x) { return F.money(x.inc2); }, def: false },
-        { id: "rent", label: "Miete", fmt: function (x) { return F.money(x.rent); }, def: false },
+        { id: "rent", label: "Mieteinnahmen", fmt: function (x) { return F.money(x.rent); }, def: false },
         { id: "side", label: "Nebenverdienst", short: "Verdienst", fmt: function (x) { return x.side > 0 ? F.money(x.side) : "–"; }, def: earns(I), added: earns(I) },
         { id: "fromEtf", label: "aus ETF/Anlagen", short: "aus Anlagen", fmt: function (x) { return F.money(x.fromEtf); } },
         { id: "fromBtc", label: "aus Bitcoin", fmt: function (x) { return F.money(x.fromBtc); } },
@@ -244,7 +276,7 @@
       ];
     },
     // Beide Karten rechnen auf Knopfdruck mit dem strengen Zufallstest: Ruhestandsalter und Bedarf, dann der Höchstanteil Bitcoin
-    extra: function (r, I, set) { return BN.ui.h("div", {}, [BN.sicherheit.view(I), BN.umschichten.view(I, set)]); },
+    extra: function (r, I, set) { return BN.ui.h("div", {}, [BN.hausverkauf.view(I, r), BN.sicherheit.view(I), BN.umschichten.view(I, set)]); },
     whatif: [
       { id: "nobtc", label: function () { return "Ganz ohne Bitcoin"; }, show: hasBtc, apply: noBtc },
       { id: "floor", show: function (I) { return I.model !== "own"; }, label: function () { return "Kurs nur entlang des unteren Bands"; }, apply: function (I) { return Object.assign({}, I, { model: "floor", fromToday: false }); } },

@@ -71,6 +71,7 @@
         }
         var pr = P(q.y, q.mo), bb = amt > 0 && pr > 0 ? amt / pr : 0;
         btc += bb;
+        if (res.sale && I.sellTo === "btc" && res.sale.net > 0 && q.y === res.sale.year && (q.mo === 0 || !t) && pr > 0) btc += res.sale.net / pr;   // Erlös der Immobilie
         out.months.push({ month: key, btc: btc, deposit: amt, bought: bb, price: pr });
       }
       if (out.months.length && !(base > 0)) out.warn = "Laut diesem Plan brauchst du keine Sparrate mehr – der Soll-Bestand bleibt beim Startbestand aus dem Plan.";

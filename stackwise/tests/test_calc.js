@@ -8,7 +8,7 @@ const vm = require("vm"), fs = require("fs"), path = require("path");
 const APP = path.join(__dirname, "..", "app");
 const FILES = ["data/prices.js", "data/market.js", "data/chronik.js", "data/bip39.js", "js/core/model.js", "js/core/rente.js", "js/core/sim.js", "js/core/market.js",
   "js/core/indicators.js", "js/core/analysis.js", "js/core/toolcalc.js", "js/core/ledger.js", "js/core/csvimport.js",
-  "js/calc/bbd.js", "js/calc/dca.js", "js/calc/fire.js", "js/calc/entnahme.js", "js/calc/haushalt.js", "js/core/planhalt.js", "js/core/umschichten.js", "js/core/sicherheit.js", "js/calc/smartdca.js", "js/core/vermoegen.js", "js/core/kredit.js", "js/core/anlageplan.js", "js/core/prognose.js", "js/core/rendite.js", "js/core/etfsteuer.js", "js/core/plantarget.js", "js/core/calcpage.js", "js/core/pdf.js", "js/core/notfall.js"];
+  "js/calc/bbd.js", "js/calc/dca.js", "js/calc/fire.js", "js/calc/entnahme.js", "js/calc/haushalt.js", "js/core/planhalt.js", "js/core/umschichten.js", "js/core/sicherheit.js", "js/core/hausverkauf.js", "js/calc/smartdca.js", "js/core/vermoegen.js", "js/core/kredit.js", "js/core/anlageplan.js", "js/core/prognose.js", "js/core/rendite.js", "js/core/etfsteuer.js", "js/core/plantarget.js", "js/core/calcpage.js", "js/core/pdf.js", "js/core/notfall.js"];
 
 const ctx = { console, Math, Date };
 ctx.window = ctx; ctx.self = ctx;
@@ -1187,6 +1187,43 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
 { // Vergleich: ETF-Rendite pro Jahr wie im Sparplan-Rechner
   const v = BN.analysis.ratePath(100, 20, 7, null, 0)[19].value, g = Math.pow(1.07, 1 / 12);
   near(v, 100 * g * (Math.pow(1.07, 20) - 1) / (g - 1), 1e-9, "Altersvorsorge-Vergleich: 7 % im Jahr sind 7 %");
+}
+
+{ // Haushaltsplan: Immobilie verkaufen und zur Miete wohnen
+  const H = BN.calc.haushalt, cy = m.currentYear(), X = cy + 10, at = (r, y) => r.rows.find(x => x.year === y), ym = m.D.today.toISOString().slice(0, 7);
+  const b = { age: 41, retireAge: 51, planAge: 70, btc: 0, btcSave: 0, etf: 500000, etfSave: 0, etfReturn: 0, other: 0, rent: 0, pension1: 0, need: 1000, inflation: 0, loans: [] };
+  const s = { sellHome: true, homeValue: 400000, homeGrowth: 0, sellCost: 5, homeRent: 1000, homeRentRise: 0 }, R = o => H.run(Object.assign({}, b, o));
+  const loan = [{ id: "a", name: "Haus", balance: 240000, date: ym, rate: 0, payment: 1000, extras: [] }, { id: "b", name: "Auto", balance: 240000, date: ym, rate: 0, payment: 500, extras: [] }];
+  const same = (x, y) => JSON.stringify(x.rows) === JSON.stringify(y.rows);
+  ok(same(R({}), R({ ...s, sellHome: false })) && same(R({}), R({ ...s, homeValue: 0 })) && R({}).sale === null, "Verkauf: ausgeschaltet oder ohne Wert ändert sich nichts");
+  let r = R(s); ok(r.sale.year === X && r.sale.net === 380000, "Verkauf: zum Ruhestand, Erlös nach Kosten", r.sale);
+  near(r.totals.wealthEnd, 500000 + 380000 - r.rows.filter(x => x.retired).length * 24000, 1e-9, "Verkauf: Erlös und Miete im Endvermögen"); near(r.wealthRetire, 880000, 1e-9, "Verkauf: Vermögen zum Ruhestand mit Erlös");
+  ok(R({ ...s, retireAge: 53 }).sale.year === X + 2 && R({ ...s, sellWhen: "year", sellYear: cy + 90 }).sale === null && R({ ...s, sellWhen: "year", sellYear: cy - 3 }).sale.year === cy + 1, "Verkauf: Jahr wandert mit, zu spät zählt nicht, vergangen wird nächstes Jahr");
+  near(at(R({ ...s, homeCost: 200 }), X).need, 12 * 1800, 1e-9, "Verkauf: Eigentümerkosten fallen weg");
+  near(at(R({ ...s, homeRentRise: 3 }), X + 2).homeRent, 12000 * Math.pow(1.03, 12), 1e-9, "Verkauf: Miete steigt mit eigenem Satz"); near(R({ ...s, homeGrowth: 2 }).sale.value, 400000 * Math.pow(1.02, 10), 1e-9, "Verkauf: Wertänderung bis zum Verkauf");
+  // Kredite: nur der zugeordnete wird abgelöst, danach keine Rate mehr
+  const owe = (o, y) => BN.kredit.retire({ ...b, ...o }, y, X + 19).list.find(x => x.it.id === "a").bal, d = owe({ loans: loan }, X);
+  r = R({ ...s, loans: loan, homeLoans: ["a"] }); near(r.sale.debt, d, 1e-9, "Verkauf: Restschuld geht vom Erlös ab"); ok(r.sale.names.join() === "Haus" && at(r, X).loan === 6000 && r.loan.list.length === 1 && r.loan.sold, "Verkauf: nur der zugeordnete Kredit", [r.sale, at(r, X).loan]);
+  ok(R({ ...s, loans: loan }).sale.names.length === 2 && at(R({ ...s, loans: loan }), X).loan === 0, "Verkauf: ohne Zuordnung alle Kredite"); near(R({ ...s, loans: loan, homeLoans: ["a"], loanMode: "off" }).sale.debt, d, 1e-9, "Verkauf: Restschuld zählt auch ohne Kreditraten im Plan");
+  // Zinsloser Kredit: Zahlungen vor und mit dem Verkauf ergeben zusammen immer die Restschuld zum Ruhestand
+  r = R({ ...s, sellWhen: "year", sellYear: X + 3, loans: loan, homeLoans: ["a"] }); near(r.sale.debt + [0, 1, 2].reduce((a, i) => a + at(r, X + i).loan - 6000, 0), d, 1e-9, "Verkauf im Ruhestand: Rate bis dahin, dann Ablösung"); near(r.loan.list.find(x => x.it.id === "a").pay, d, 1e-9, "Verkauf im Ruhestand: Überblick der Kredite");
+  ok(R({ ...s, sellWhen: "year", sellYear: X + 3, loans: loan, loanMode: "payoff" }).sale.debt === 0 && at(R({ ...s, loans: loan, loanMode: "payoff" }), X).loan === 0, "Verkauf: nichts doppelt ablösen");
+  // Verkauf vor dem Ruhestand: Miete gegen weggefallene Rate
+  const early = { ...s, sellWhen: "year", sellYear: cy + 3, loans: loan, homeLoans: ["a"] }, y3 = cy + 3; r = R({ ...early, homeRent: 1500 });
+  near(at(r, y3).wealth, 500000 + r.sale.net - 6000, 1e-9, "Verkauf vor dem Ruhestand: teurere Miete aus dem Vermögen"); near(at(R({ ...early, homeRent: 700 }), y3).wealth, 500000 + r.sale.net + 3600, 1e-9, "Verkauf vor dem Ruhestand: frei gewordenes Geld wird angelegt");
+  r = R({ ...s, homeValue: 100000, loans: loan, homeLoans: ["a"] }); ok(r.sale.net < 0 && Math.abs(at(r, X).wealth - (500000 + r.sale.net - 24000 - 6000)) < 1e-6, "Verkauf: Restschuld über dem Erlös kommt aus dem Vermögen", r.sale);
+  r = R({ ...s, sellTo: "other", otherReturn: 0 }); near(at(r, X).othValue, 380000, 1e-9, "Verkauf: Erlös in weitere Anlagen"); r = R({ ...s, sellTo: "btc" }); near(at(r, X).btc * at(r, X).price, 380000, 1e-9, "Verkauf: Erlös in Bitcoin");
+  ok(BN.planhalt.hasBtc({ ...b, ...s, sellTo: "btc" }) && H.run(BN.planhalt.noBtc({ ...b, ...s, sellTo: "btc" })).rows.every(x => x.btc === 0), "Verkauf: „ganz ohne Bitcoin“ legt den Erlös in ETFs an");
+  // Knappe Jahre: Ein sicherer Erlös, der noch kommt, zählt mit
+  const cut = o => R({ ...s, etf: 150000, cutPct: 20, sellWhen: "year", sellYear: X + 3, homeRent: 500, ...o }); ok(cut({}).totals.cutYears === 0 && cut({ homeValue: 1000 }).totals.cutYears > 0, "Verkauf: knappe Jahre kennen den künftigen Erlös", [cut({}).totals.cutYears]);
+  // Vergleich mit dem Behalten und höchste Miete
+  const I = { ...b, ...s, etf: 300000, loans: loan, homeLoans: ["a"] }, c = BN.hausverkauf.compare(I), k = H.run({ ...I, sellHome: false }), left = BN.kredit.retire(k.input, X, k.endYear).left;
+  near(c.keep.total, k.totals.wealthEndReal + 400000 - left, 1e-9, "Verkaufen oder behalten: Immobilie zählt beim Behalten"); ok(BN.hausverkauf.compare(b) === null, "Verkaufen oder behalten: nur mit Verkauf");
+  const J = { ...b, ...s }, mr = BN.hausverkauf.maxRent(J); ok(H.run({ ...J, homeRent: mr }).ok && !H.run({ ...J, homeRent: mr + 10 }).ok, "Höchste Miete ist die Grenze", mr); ok(BN.hausverkauf.maxRent({ ...J, need: 1e6 }) === null, "Höchste Miete: reicht nie");
+  // Angaben aus dem Gesamtvermögen
+  const T = new Date("2026-12-29T00:00:00Z"), items = [{ id: "v", type: "immobilie", value: 900000, date: "2026-12", rent: 800 }, { id: "h", type: "immobilie", name: "Haus", value: 500000, date: "2026-12", growth: 0 }, { id: "k", type: "kredit", linkTo: "h", balance: 1000, payment: 10, date: "2026-12" }, { id: "l", type: "kredit", linkTo: "v", balance: 1000, payment: 10, date: "2026-12" }];
+  const hm = BN.vermoegen.homeForCalc({ items }, T); ok(hm.value === 500000 && hm.growth === null && hm.loans.join() === "k", "Verkauf: selbst bewohnte Immobilie mit ihrem Kredit", hm);
+  ok(BN.vermoegen.homeForCalc({ items: items.slice(0, 1) }, T) === null && BN.vermoegen.homeForCalc({ items: [items[1]] }, T).loans === null, "Verkauf: keine eigene Immobilie, kein zugeordneter Kredit");
 }
 
 console.log(fails ? fails + " von " + count + " Prüfungen fehlgeschlagen" : count + " Prüfungen, 0 Fehler");

@@ -1,3 +1,10 @@
+## 1.52.0
+
+- Haushaltsplan: Du kannst jetzt den Verkauf eurer selbst bewohnten Immobilie einplanen, zum Ruhestand oder in einem Jahr deiner Wahl. Der Erlös geht nach Verkaufskosten und Restschuld in ETFs, weitere Anlagen oder Bitcoin, ab dann zahlt der Plan Miete.
+- Wert, Wertänderung und zugeordnete Kredite kommen aus dem Gesamtvermögen. Miete, Mietsteigerung und Verkaufskosten trägst du ein.
+- Die neue Karte „Immobilie verkaufen oder behalten?“ stellt beide Wege nebeneinander, samt Wert der Immobilie am Planende, und nennt die höchste Miete, mit der das Geld noch bis zum Schluss reicht.
+- „Hält der Plan?“, Stress-Test und Zufallstest rechnen den Verkauf mit. Ohne geplanten Verkauf ändert sich an deinen Ergebnissen nichts.
+
 ## 1.51.0
 
 - Haushaltsplan und FIRE-Rechner: Sparraten und Ausgaben verteilen sich beim ETF-Depot jetzt übers Jahr, gerechnet wird mit der Jahresmitte. Bisher wuchs das Depot im Haushaltsplan ein ganzes Jahr, bevor der Bedarf abging, das war etwas zu günstig. Der FIRE-Rechner entnahm schon am Jahresanfang, das war etwas zu vorsichtig. Beide rechnen das ETF-Depot jetzt gleich.

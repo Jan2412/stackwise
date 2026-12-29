@@ -20,6 +20,10 @@
     btcShift: "off", btcMax: 50, btcFrom: null,
     cutPct: 0,   // Ausgaben in knappen Jahren um so viel % senken
     loans: [], loanMode: "run",   // Kredite aus dem Gesamtvermögen in EUR, siehe core/kredit.js
+    /* Selbst bewohnte Immobilie verkaufen und danach zur Miete wohnen. sellWhen: "retire" = zum Ruhestand, "year" = am 1.1. von sellYear.
+       homeValue und homeRent (Miete im Monat) heute, homeCost = laufende Kosten als Eigentümer im Monat, die wegfallen (heutige Kaufkraft),
+       homeLoans = ids der Kredite, die der Erlös ablöst, null = alle; sellTo = "etf" | "other" | "btc" */
+    sellHome: false, sellWhen: "retire", sellYear: null, homeValue: 0, homeGrowth: 2, sellCost: 5, homeLoans: null, homeRent: 0, homeRentRise: 2, homeCost: 0, sellTo: "etf",
     events: [],         // [{type:'ausgabe'|'einnahme'|'bedarf'|'pause', year, to, amount}]
     custom: null, crashes: null
   };
@@ -49,6 +53,15 @@
     var g = Bas >= V ? 0 : 1 - Bas / V, k = 1 - t * g, maxNet = V * k;
     if (maxNet <= X) return [V, maxNet];
     return [X / k, X];
+  }
+
+  // Wert der Immobilie am 1.1. des Jahres y
+  function homeAt(I, y) { return Math.max(0, +I.homeValue || 0) * Math.pow(1 + (+I.homeGrowth || 0) / 100, y - BN.model.currentYear()); }
+  // Jahr des Verkaufs, null ohne Verkauf oder nach dem Planende
+  function saleOf(I, retireYear, endYear) {
+    if (!I.sellHome || !(+I.homeValue > 0)) return null;
+    var y = Math.max(BN.model.currentYear() + 1, I.sellWhen === "year" && +I.sellYear ? +I.sellYear : retireYear), v = homeAt(I, y);
+    return y > endYear ? null : { year: y, value: v, cost: v * Math.max(0, Math.min(100, +I.sellCost || 0)) / 100 };
   }
 
   // etfYear (optional): { jahr: Faktor } auf die ETF-Rendite dieses Jahres, für Zufallsverläufe mit schwankenden Kursen
@@ -110,6 +123,11 @@
     }
     // Nebenverdienst im Jahr y, in heutiger Kaufkraft
     function side(y) { return y < retireYear + (+I.sideYears || 0) ? 12 * Math.max(0, +I.sideJob || 0) : 0; }
+    /* Verkauf der Immobilie am 1.1.: Wert minus Kosten minus Restschuld geht ins Vermögen, ab dann kommt die Miete dazu und Eigentümerkosten fallen weg. */
+    var sale = saleOf(I, retireYear, endYear); I.sale = sale ? { year: sale.year, loans: I.homeLoans } : null;
+    if (sale) { var st = BN.kredit ? BN.kredit.settle(I, retireYear, endYear) : { debt: 0, names: [], fixed: false }; Object.assign(sale, st); sale.net = sale.value - sale.cost - sale.debt; }
+    function homeRent(y) { return sale && y >= sale.year ? 12 * Math.max(0, +I.homeRent || 0) * Math.pow(1 + (+I.homeRentRise || 0) / 100, y - cy) : 0; }
+    function homeCost(y) { return sale && y >= sale.year ? 12 * Math.max(0, +I.homeCost || 0) * Math.pow(inf, y - cy) : 0; }
     var hasLoan = !!BN.kredit && BN.kredit.active(I);
     /* Knappe Jahre: Das Vermögen am 1.1. reicht nicht für alles, was bis Planende nach Renten und Miete noch zu zahlen ist, wenn es nur mit der
        Inflation und TIGHT % im Jahr darüber wächst. left[y] = dafür nötiges Vermögen in heutiger Kaufkraft. */
@@ -120,7 +138,8 @@
         var dz = Math.pow(inf, z - cy), pz = BN.rente.year(I, z, retireYear), nz = I.need, xz = 0;
         for (k = 0; k < EL; k++) { if (ev[k].type === "bedarf" && z >= ev[k].year) nz = +ev[k].amount; else if (ev[k].type === "ausgabe" && z === +ev[k].year) xz += +ev[k].amount; }
         var lz = hasLoan ? BN.kredit.due(I, z, retireYear, endYear) : 0;
-        left[z] = left[z + 1] / (1 + TIGHT / 100) + Math.max(0, 12 * nz + (lz + pz.kv - pz.p1 - pz.p2 - 12 * I.rent * (I.rentIndex ? dz : 1) * (1 - tI)) / dz - side(z)) + xz / dz;
+        var later = left[z + 1]; if (sale && z + 1 === sale.year) later = Math.max(0, later - sale.net / (dz * inf));   // der Erlös kommt erst noch
+        left[z] = later / (1 + TIGHT / 100) + Math.max(0, 12 * nz + (lz + homeRent(z) - homeCost(z) + pz.kv - pz.p1 - pz.p2 - 12 * I.rent * (I.rentIndex ? dz : 1) * (1 - tI)) / dz - side(z)) + xz / dz;
       }
     }
     // Vom laufenden Jahr zählen nur die restlichen Monate, bei Sparraten und Rendite.
@@ -140,7 +159,14 @@
         else if (e.type === "bedarf" && y >= e.year) needBase = +e.amount;
       }
       if (inflow > 0) { etf += inflow; etfBas += inflow; }
-      var row = { year: y, age: a1, age2: partner ? a2 : null, price: P, retired: retired, need: 0, p1: 0, p2: 0, inc2: 0, rent: 0, side: 0, fromEtf: 0, fromBtc: 0, gap: 0, saveBtc: 0, saveEtf: 0, surplus: 0, btcSold: 0, loan: 0, kv: 0, shift: 0, shiftTax: 0, btcShift: 0, cut: 0 };
+      var row = { year: y, age: a1, age2: partner ? a2 : null, price: P, retired: retired, need: 0, p1: 0, p2: 0, inc2: 0, rent: 0, side: 0, fromEtf: 0, fromBtc: 0, gap: 0, saveBtc: 0, saveEtf: 0, surplus: 0, btcSold: 0, loan: 0, kv: 0, shift: 0, shiftTax: 0, btcShift: 0, cut: 0, homeRent: homeRent(y), sale: 0 };
+      if (sale && y === sale.year) {
+        row.sale = sale.net;
+        if (!(sale.net > 0)) { if (sale.net < 0) pull(row, -sale.net, P); }   // Erlös reicht nicht für die Kredite
+        else if (I.sellTo === "other") { oth += sale.net; othBas += sale.net; }
+        else if (I.sellTo === "btc" && P > 0) { if (m.holdTax(I, y)) { bN += sale.net / P; basN += sale.net; } else { btc += sale.net / P; btcBas += sale.net; } }
+        else { etf += sale.net; etfBas += sale.net; }
+      }
       row.wealthBefore = (btc + bN) * P + etf + oth;   // Stand am 1.1.
       if (shiftOn && y > cy) shift(row, y, P);
       var half, halfO, spend = oneOff;   // einmalige Ausgaben auch in der Ansparphase aus den Töpfen
@@ -153,6 +179,8 @@
         half = Math.sqrt(gE); halfO = Math.sqrt(gO);
         etf = etf * half + se; etfBas += se; oth *= halfO;
         row.saveBtc = sb; row.saveEtf = se;
+        // Miete statt Kreditrate und Eigentümerkosten: Was sie mehr kostet, kommt aus dem Vermögen, was frei wird, geht in ETFs
+        if (sale && y >= sale.year) { row.homeMore = row.homeRent - homeCost(y) - (BN.kredit ? BN.kredit.freed(I, y, endYear) : 0); if (row.homeMore > 0) spend += row.homeMore; else { etf -= row.homeMore; etfBas -= row.homeMore; } }
       } else {
         // Kreditrate kommt zum Bedarf dazu. Eine Ablösung wird am 1.1. bezahlt, das Geld wächst also nicht mehr mit
         row.loan = hasLoan ? BN.kredit.due(I, y, retireYear, endYear) : 0; tot.loan += row.loan;
@@ -163,7 +191,7 @@
         var pen = BN.rente.year(I, y, retireYear), idxR = I.rentIndex ? defl : 1;
         row.kv = pen.kv; tot.kv += pen.kv;   // Krankenversicherung bis zur Rente kommt zum Bedarf dazu
         if (left && row.wealthBefore < left[y] * defl) { row.cut = 12 * needBase * defl * cutK; needBase *= 1 - cutK; tot.cut += row.cut; tot.cutYears++; }
-        var need = 12 * needBase * defl + (row.loan - lump) + row.kv;
+        var need = Math.max(0, 12 * needBase * defl + (row.loan - lump) + row.kv + row.homeRent - homeCost(y));
         row.p1 = pen.p1; row.p2 = pen.p2;
         row.inc2 = 0;   // bis 1.2.1: Partner-Einkommen im Ruhestand; jetzt gehen beide gemeinsam in den Ruhestand
         row.rent = 12 * I.rent * idxR * (1 - tI);
@@ -175,7 +203,7 @@
         spend += Math.max(0, need - incomes);
         row.need += oneOff + lump;
       }
-      if (!retired && oneOff) row.need = oneOff;
+      if (!retired) row.need = spend;
       if (spend > 0) pull(row, spend, P);
       etf *= half; oth *= halfO;
       tot.etf += row.fromEtf; tot.btc += row.fromBtc; tot.gap += row.gap;
@@ -186,17 +214,18 @@
       if (y === retireYear - 1) { wealthRetire = row.wealth; wealthRetireReal = wealthRetire / defl; }   // Stand am Ende des letzten Sparjahres
       if (y > cy) rows.push(row);
     }
+    if (sale && sale.year === retireYear && wealthRetire != null) { wealthRetire += sale.net; wealthRetireReal += sale.net / Math.pow(inf, retireYear - 1 - cy); }   // Erlös am ersten Tag des Ruhestands
     var last = rows[rows.length - 1];
     return {
       input: I, rows: rows, startYear: y0, endYear: last.year, retireYear: retireYear,
       wealthRetire: wealthRetire == null ? rows[0].wealth : wealthRetire, wealthRetireReal: wealthRetireReal == null ? rows[0].wealth : wealthRetireReal,
       incomeShare: tot.need > 0 ? tot.income / tot.need : 1,
       totals: { need: tot.need, income: tot.income, etf: tot.etf, btc: tot.btc, gap: tot.gap, loan: tot.loan, kv: tot.kv, shift: tot.shift, shiftTax: tot.shiftTax, cut: tot.cut, cutYears: tot.cutYears, wealthEnd: last.wealth, wealthEndReal: last.wealthReal },
-      loan: BN.kredit ? BN.kredit.retire(I, retireYear, last.year) : null, endDefl: last.defl,
+      sale: sale, loan: BN.kredit ? BN.kredit.retire(I, retireYear, last.year) : null, endDefl: last.defl,
       firstGap: firstGap, reachYear: firstGap == null ? last.year : firstGap - 1,
       ok: firstGap == null
     };
   }
 
-  BN.calc.haushalt = { restMonths: restMonths, DEFAULTS: DEFAULTS, run: run, draw: draw, upgrade: upgrade };
+  BN.calc.haushalt = { restMonths: restMonths, DEFAULTS: DEFAULTS, run: run, homeAt: homeAt, draw: draw, upgrade: upgrade };
 })(typeof window !== "undefined" ? window : globalThis);

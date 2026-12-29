@@ -320,5 +320,13 @@
     });
     return out;
   }
-  BN.vermoegen = { forCalc: forCalc, parseMonth: parseMonth, toEur: toEur, data: data, btcInfo: btcInfo, TYPES: TYPES, loan: loan, loanStart: loanStart, loanStep: loanStep, nextPay: nextPay, extraIn: extraIn, monthAdd: monthAdd, monthsBetween: monthsBetween, property: property, savings: savings, standLog: standLog, stands: stands, value: value, summary: summary, remember: remember, series: series, hasTx: hasTx, etfAt: etfAt, etfCurve: etfCurve, propertyAt: propertyAt, etfGain: etfGain, soldOn: soldOn, splitSold: splitSold, planDue: planDue, planRate: planRate, applyHist: applyHist, histFresh: histFresh, dayPrice: dayPrice, standDay: standDay };
+  /* Selbst bewohnte Immobilie für den Verkauf im Haushaltsplan, in EUR: die wertvollste ohne Mieteinnahmen. null = keine eingetragen.
+     loans = ids der zugeordneten laufenden Kredite, null = keiner ist zugeordnet; growth null = keine Wertänderung eingetragen */
+  function homeForCalc(d, today) {
+    today = today || new Date();
+    var it = (d.items || []).filter(function (x) { return x.type === "immobilie" && !(+x.rent > 0) && property(x, today) > 0; }).sort(function (a, b) { return property(b, today) - property(a, today); })[0]; if (!it) return null;
+    var ls = d.items.filter(function (x) { return x.type === "kredit" && x.linkTo === it.id && loan(x, today).now > 0; }).map(function (x) { return x.id; });
+    return { name: it.name || "Immobilie", value: property(it, today), growth: +it.growth || null, loans: ls.length ? ls : null };
+  }
+  BN.vermoegen = { homeForCalc: homeForCalc, forCalc: forCalc, parseMonth: parseMonth, toEur: toEur, data: data, btcInfo: btcInfo, TYPES: TYPES, loan: loan, loanStart: loanStart, loanStep: loanStep, nextPay: nextPay, extraIn: extraIn, monthAdd: monthAdd, monthsBetween: monthsBetween, property: property, savings: savings, standLog: standLog, stands: stands, value: value, summary: summary, remember: remember, series: series, hasTx: hasTx, etfAt: etfAt, etfCurve: etfCurve, propertyAt: propertyAt, etfGain: etfGain, soldOn: soldOn, splitSold: splitSold, planDue: planDue, planRate: planRate, applyHist: applyHist, histFresh: histFresh, dayPrice: dayPrice, standDay: standDay };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -473,9 +473,9 @@
      und bleibt. Ohne Vermerk (ältere Daten) zählt nur der unveränderte Startwert als nicht eingetragen.
      Felder in OFFER werden nur zum Übernehmen angeboten, nicht von selbst eingesetzt. */
   BN.holding = {
-    CALCS: { fire: ["btc", "etf", "etfSave", "rent", "loans"], bbd: ["btc"], entnahme: ["btc"], haushalt: ["btc", "etf", "etfSave", "rent", "other", "loans", "partnerBtc"] },
+    CALCS: { fire: ["btc", "etf", "etfSave", "rent", "loans"], bbd: ["btc"], entnahme: ["btc"], haushalt: ["btc", "etf", "etfSave", "rent", "other", "loans", "partnerBtc", "homeValue"] },
     OFFER: { other: 1 },
-    LABELS: { etf: "ETF-Depot", etfSave: "ETF-Sparrate", rent: "Mieteinnahmen", other: "Konten und Bargeld" },
+    LABELS: { etf: "ETF-Depot", etfSave: "ETF-Sparrate", rent: "Mieteinnahmen", other: "Konten und Bargeld", homeValue: "Immobilienwert" },
     /* Eigene Werte in der angezeigten Währung; fehlt ein Feld, ist dazu nichts eingetragen.
        Plant I mit Partner und sind Wallets zugeordnet, bekommt jede Person ihren Teil des Bestands. */
     values: function (I) {
@@ -487,6 +487,7 @@
       [["etf", "etf"], ["etfSave", "etfSave"], ["rent", "rent"], ["other", "konto"]].forEach(function (x) { if (w[x[1]] != null) out[x[0]] = Math.round(w[x[1]] * k); });
       // Wer eigene Daten eingetragen hat, rechnet ohne ETF oder Immobilie im Gesamtvermögen auch ohne sie, nicht mit Beispieldepot und Beispielmiete
       if (b > 0 || (V.data().items || []).length) ["etf", "etfSave", "rent"].forEach(function (f) { if (out[f] == null) out[f] = 0; });
+      var hm = V.homeForCalc ? V.homeForCalc(V.data(), new Date()) : null; if (hm) out.homeValue = Math.round(hm.value * k);
       var ls = BN.kredit ? BN.kredit.forCalc(V.data(), new Date()) : []; if (ls.length) out.loans = ls;   // laufende Kredite, immer in EUR
       return out;
     },
@@ -696,6 +697,7 @@
       if (!BN.holding.same("loans", I.loans, own)) p(["Dieser Plan rechnet mit einem anderen Stand deiner Kredite als dein Gesamtvermögen. ", take("Aktuellen Stand übernehmen")], "mut sm");
       var mon = function (m) { return ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"][+m.slice(5) - 1] + " " + m.slice(0, 4); };
       if (!L.list.length) {
+        if (L.sold) { p(["Der Verkauf der Immobilie löst " + (I.loans.length === 1 ? "deinen Kredit" : "Kredite") + " ab, ab dem " + W + " " + X + " ist nichts mehr zu zahlen."]); return box; }
         p([(I.loans.length === 1 ? "Dein Kredit ist" : "Deine Kredite sind") + " vor dem " + W + " " + X + " abbezahlt" + (L.last ? ", die letzte Zahlung ist im " + mon(L.last) : "") + ". Am Ergebnis ändert sich nichts."]);
         return box;
       }
@@ -1073,13 +1075,15 @@
     var md = BN.model.MODELS.find(function (m) { return m.id === v; }); return md ? md.label : String(v);
   }
   function diffText(cfg, A, B) {
+    var opts = {}; (cfg.fields ? cfg.fields(B) : []).forEach(function (g) { (g.items || []).forEach(function (f) { if (f.type === "seg" && f.options && f.id !== "model") opts[f.id] = f.options; }); });
+    var name = function (k, v) { var o = (opts[k] || []).find(function (x) { return x.v === v; }); return o ? "„" + o.l + "“" : fmtVal(v); };
     var lab = fieldLabels(cfg, B), out = [], lm = { run: "Rate weiterzahlen", payoff: "ablösen", off: "nicht mitrechnen" };
     Object.keys(Object.assign({}, A, B)).forEach(function (k) {
       if (k === "cur" || k === "userCrashes") return;
       if (JSON.stringify(A[k]) === JSON.stringify(B[k])) return;
       if (!lab[k]) return;
       if (k === "loanMode") { out.push(lab[k] + ": " + lm[B[k] || "run"] + " statt " + lm[A[k] || "run"]); return; }
-      out.push(lab[k] + " " + fmtVal(B[k]) + (typeof B[k] === "object" && B[k] ? "" : " statt " + fmtVal(A[k])));
+      out.push(lab[k] + " " + name(k, B[k]) + (typeof B[k] === "object" && B[k] ? "" : " statt " + name(k, A[k])));
     });
     return out.length ? out.join(", ") : "keine Änderung";
   }

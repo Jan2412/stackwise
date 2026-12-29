@@ -87,26 +87,46 @@
   function balAt(o, y) { return y <= o.y0 ? o.start : o.bal[y] || 0; }
   function toCur(I) { return BN.model.fx(I.cur) / BN.model.fx("EUR"); }
   function active(I) { return !!(I.loans && I.loans.length) && I.loanMode !== "off"; }
+  /* Verkauf der eigenen Immobilie (nur Haushaltsplan): I.sale = { year, loans: [ids] oder null = alle }. Diese Kredite löst der Erlös am 1.1. von year ab. */
+  function sold(I, o) { return !!I.sale && (!I.sale.loans || I.sale.loans.indexOf(o.it.id) >= 0); }
+  /* → { debt = Restschuld beim Verkauf in der Währung des Plans, names, fixed = Zinsbindung läuft dann noch oder ist unbekannt }. Gilt auch, wenn der Plan die Raten nicht mitrechnet */
+  function settle(I, X, endYear) {
+    var out = { debt: 0, names: [], fixed: false }, y = I.sale.year;
+    if (!(I.loans && I.loans.length) || I.loanMode === "payoff" && y > X) return out;   // zum Ruhestand schon abgelöst
+    flow(I.loans, endYear).forEach(function (o) {
+      var b = sold(I, o) ? balAt(o, y) * toCur(I) : 0; if (!(b > 0.5)) return;
+      out.debt += b; out.names.push(o.it.name); if (!o.it.fixEnd || o.it.fixEnd >= y + "-01") out.fixed = true;
+    });
+    return out;
+  }
+  // Was die beim Verkauf abgelösten Kredite im Jahr y sonst noch gekostet hätten
+  function freed(I, y, endYear) {
+    return I.loans && I.loans.length ? toCur(I) * flow(I.loans, endYear).reduce(function (a, o) { return a + (sold(I, o) ? o.pay[y] || 0 : 0); }, 0) : 0;
+  }
   /* Zahlung im Jahr y, wenn der Ruhestand im Jahr X beginnt, in der Währung des Plans. Kreditraten steigen nicht mit der Inflation. */
   function due(I, y, X, endYear) {
     if (y < X || !active(I) || (I.loanMode === "payoff" && y > X)) return 0;
-    return toCur(I) * flow(I.loans, endYear).reduce(function (a, o) { return a + (I.loanMode === "payoff" ? balAt(o, X) : o.pay[y] || 0); }, 0);
+    return toCur(I) * flow(I.loans, endYear).reduce(function (a, o) { if (sold(I, o) && y >= I.sale.year) return a; return a + (I.loanMode === "payoff" ? balAt(o, X) : o.pay[y] || 0); }, 0);
   }
   /* Überblick ab dem Ruhestand X, unabhängig von „ablösen“ oder „weiterzahlen“; null ohne Kredite.
-     bal = Restschuld am 1.1. von X, pay = alle Zahlungen ab dann, left = Restschuld am Planende, interest = Zinsen darin, list = Kredite, die dann noch laufen */
+     bal = Restschuld am 1.1. von X, pay = alle Zahlungen ab dann, left = Restschuld am Planende, interest = Zinsen darin, list = Kredite, die dann noch laufen.
+     Löst ein Verkauf der Immobilie Kredite vorher ab, fehlen sie hier (sold = true); danach endet pay mit der Ablösung beim Verkauf. */
   function retire(I, X, endYear) {
     if (!(I.loans && I.loans.length)) return null;
-    var k = toCur(I), out = { from: X, bal: 0, pay: 0, left: 0, interest: 0, list: [], last: null };
+    var k = toCur(I), out = { from: X, bal: 0, pay: 0, left: 0, interest: 0, list: [], last: null, sold: false };
     flow(I.loans, endYear).forEach(function (o) {
-      if (o.last && (!out.last || o.last > out.last)) out.last = o.last;
+      var S = sold(I, o) && balAt(o, I.sale.year) > 0 ? I.sale.year : null, last = S ? S + "-01" : o.last;
+      if (S && S <= X) { out.sold = true; return; }
+      if (last && (!out.last || last > out.last)) out.last = last;
       var bal = balAt(o, X) * k, pay = 0, y; if (!(bal > 0)) return;
-      for (y = X; y <= endYear; y++) pay += (o.pay[y] || 0) * k;
-      var left = balAt(o, endYear + 1) * k;
+      for (y = X; y <= (S ? S - 1 : endYear); y++) pay += (o.pay[y] || 0) * k;
+      if (S) pay += balAt(o, S) * k;
+      var left = S ? 0 : balAt(o, endYear + 1) * k;
       out.bal += bal; out.pay += pay; out.left += left;
-      out.list.push({ it: o.it, bal: bal, pay: pay, left: left, last: o.last, first: (o.pay[X] || 0) * k });
+      out.list.push({ it: o.it, bal: bal, pay: pay, left: left, last: last, first: (o.pay[X] || 0) * k });
     });
     out.interest = out.pay + out.left - out.bal;
     return out;
   }
-  BN.kredit = { plan: plan, compare: compare, over: over, forCalc: forCalc, active: active, due: due, retire: retire };
+  BN.kredit = { plan: plan, compare: compare, over: over, forCalc: forCalc, active: active, settle: settle, freed: freed, due: due, retire: retire };
 })(typeof window !== "undefined" ? window : globalThis);

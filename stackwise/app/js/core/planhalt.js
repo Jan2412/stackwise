@@ -5,8 +5,8 @@
   var RATES = [8, 4, 0];   // eigene Renditen in % im Jahr, die immer dabei sind
   var LOW = -50, HIGH = 100;   // Grenzen wie im Feld „Eigene Bitcoin-Rendite“
 
-  function noBtc(I) { return Object.assign({}, I, { btc: 0, btcSave: 0, partnerBtc: 0, partnerBtcSave: 0 }); }
-  function hasBtc(I) { return +I.btc > 0 || +I.btcSave > 0 || (!!I.partner && (+I.partnerBtc > 0 || +I.partnerBtcSave > 0)); }
+  function noBtc(I) { return Object.assign({}, I, { btc: 0, btcSave: 0, partnerBtc: 0, partnerBtcSave: 0 }, I.sellTo === "btc" ? { sellTo: "etf" } : {}); }
+  function hasBtc(I) { return +I.btc > 0 || +I.btcSave > 0 || (!!I.partner && (+I.partnerBtc > 0 || +I.partnerBtcSave > 0)) || (!!I.sellHome && I.sellTo === "btc" && +I.homeValue > 0); }
   function withOwn(I, rate) { return Object.assign({}, I, { model: "own", ownReturn: rate, custom: null }); }
 
   /* → [{ id, label, plan (so rechnet dein Plan), perYear (mittlere BTC-Rendite bis Planende in %, sonst null), exact, ok, reach (letztes gedecktes Jahr,

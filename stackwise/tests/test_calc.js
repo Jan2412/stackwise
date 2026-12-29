@@ -1216,6 +1216,13 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
   ok(BN.planhalt.hasBtc({ ...b, ...s, sellTo: "btc" }) && H.run(BN.planhalt.noBtc({ ...b, ...s, sellTo: "btc" })).rows.every(x => x.btc === 0), "Verkauf: „ganz ohne Bitcoin“ legt den Erlös in ETFs an");
   // Knappe Jahre: Ein sicherer Erlös, der noch kommt, zählt mit
   const cut = o => R({ ...s, etf: 150000, cutPct: 20, sellWhen: "year", sellYear: X + 3, homeRent: 500, ...o }); ok(cut({}).totals.cutYears === 0 && cut({ homeValue: 1000 }).totals.cutYears > 0, "Verkauf: knappe Jahre kennen den künftigen Erlös", [cut({}).totals.cutYears]);
+  // Vorfälligkeitsentschädigung und Rücklage fürs Haus
+  const net = (o, x) => R({ ...s, homeLoans: ["a"], loans: [Object.assign({}, loan[0], x)], ...o }).sale.net, n0 = net({}, { fixEnd: X + "-06" });
+  near(net({ sellPenalty: 9000 }, { fixEnd: X + "-06" }), n0 - 9000, 1e-9, "Vorfälligkeit: zählt bei laufender Zinsbindung"); near(net({ sellPenalty: 9000 }, { fixEnd: X - 1 + "-12" }), n0, 1e-9, "Vorfälligkeit: nicht nach der Zinsbindung"); ok(R({ ...s, sellPenalty: 9000 }).sale.net === 380000, "Vorfälligkeit: nicht ohne Kredit");
+  near(R({ ...s, homeFund: 20000 }).sale.net, 400000, 1e-9, "Rücklage: wird beim Verkauf frei"); near(at(R({ ...early, homeFundSave: 400 }), X - 1).wealth - at(R(early), X - 1).wealth, 4800 * (X - y3), 1e-9, "Rücklage: Rate geht bis zum Ruhestand in ETFs");
+  near(R({ ...s, homeFundSave: 400 }).totals.wealthEnd, R(s).totals.wealthEnd, 1e-9, "Rücklage: Rate zählt im Ruhestand nicht");
+  { const D = BN.anlageplan.clean({ pots: [{ id: "1", name: "Haus", use: "ausgabe", item: "x", rates: [{ id: "r", from: "2027-01", to: null, amount: 400 }] }, { id: "2", use: "kredit", item: "y", rates: [{ id: "q", from: "2027-01", to: null, amount: 600 }] }] }), f = BN.anlageplan.spendPots(D, [{ id: "x", type: "konto", value: 5000, date: "2026-12-29" }, { id: "y", type: "konto", value: 900, date: "2026-12-29" }], new Date("2026-12-29T00:00:00Z"));
+    ok(f.have === 5000 && f.rate === 400 && f.names.join() === "Haus" && BN.anlageplan.spendPots(BN.anlageplan.clean(null), [], new Date()) === null, "Rücklage: nur Töpfe für spätere Ausgaben", f); }
   // Vergleich mit dem Behalten und höchste Miete
   const I = { ...b, ...s, etf: 300000, loans: loan, homeLoans: ["a"] }, c = BN.hausverkauf.compare(I), k = H.run({ ...I, sellHome: false }), left = BN.kredit.retire(k.input, X, k.endYear).left;
   near(c.keep.total, k.totals.wealthEndReal + 400000 - left, 1e-9, "Verkaufen oder behalten: Immobilie zählt beim Behalten"); ok(BN.hausverkauf.compare(b) === null, "Verkaufen oder behalten: nur mit Verkauf");

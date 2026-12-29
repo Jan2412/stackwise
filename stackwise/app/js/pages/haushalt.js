@@ -41,6 +41,16 @@
   var sellYear = function (I) { return I.sellWhen === "year" && +I.sellYear ? Math.max(BN.model.currentYear() + 1, +I.sellYear) : joint(I).year; };
   // Kredite, die der Verkauf ablöst: die der Immobilie zugeordneten, sonst alle
   var homeLoans = function (I) { return (I.loans || []).filter(function (x) { return !I.homeLoans || I.homeLoans.indexOf(x.id) >= 0; }); };
+  // Läuft beim Verkauf noch eine Zinsbindung, oder ist ihr Ende unbekannt?
+  var fixedThen = function (I) { return homeLoans(I).some(function (x) { return !x.fixEnd || x.fixEnd >= sellYear(I) + "-01"; }); };
+  // Vorschlag aus den Töpfen „Für später ausgeben“ in „Mein Plan“; ob sie fürs Haus sind, weiß nur der Nutzer
+  var fundBtn = function (id, key) {
+    return function (I, set) {
+      var A = BN.anlageplan, V = BN.vermoegen, x = A && V ? A.spendPots(A.data(), V.data().items, new Date(), V.toEur) : null, v = x ? Math.round(x[key] * BN.model.fx(BN.state.cur) / BN.model.fx("EUR")) : 0;
+      if (!(v > 0) || Math.abs((+I[id] || 0) - v) < 0.5) return null;
+      return BN.ui.h("button", { type: "button", class: "mine", onclick: function () { set(id, v); } }, ["Aus „Mein Plan“ einsetzen: " + F.money(v) + " (" + x.names.join(", ") + ")"]);
+    };
+  };
   var saleText = function (r, I) {
     var s = r.sale; if (!s) return "";
     return " Der Verkauf der Immobilie bringt " + s.year + " nach Kosten" + (s.debt > 0 ? " und Restschuld " : " ") + F.money(s.net) + (+I.homeRent > 0 ? ", danach " + (I.partner ? "zahlt ihr" : "zahlst du") + " Miete (heute " + F.money(I.homeRent) + " im Monat)." : ". Die Miete danach fehlt noch in " + (I.partner ? "euren" : "deinen") + " Angaben.");
@@ -140,10 +150,13 @@
           { id: "sellYear", label: "Jahr des Verkaufs", type: "year", min: cy + 1, max: cy + 80, show: function (I) { return sells(I) && I.sellWhen === "year"; } },
           { id: "homeValue", mine: true, label: "Wert der Immobilie heute", type: "money", min: 0, show: sells },
           { id: "homeGrowth", label: "Wertänderung der Immobilie pro Jahr", type: "pct", dec: 1, min: -10, max: 15, show: sells, help: "Vor Abzug der Inflation. So viel wie die Inflation heißt: Der Wert bleibt in heutiger Kaufkraft gleich." },
-          { id: "sellCost", label: "Kosten des Verkaufs", type: "pct", dec: 1, min: 0, max: 30, show: sells, help: "In Prozent des Verkaufspreises, zum Beispiel für Makler, Löschung der Grundschuld und eine Vorfälligkeitsentschädigung an die Bank. Eine Steuer auf den Gewinn rechnet der Plan nicht. In Deutschland ist der Verkauf einer durchgehend selbst bewohnten Immobilie meist steuerfrei. War sie zwischendurch vermietet und liegt der Kauf weniger als zehn Jahre zurück, frag nach." },
+          { id: "sellCost", label: "Kosten des Verkaufs", type: "pct", dec: 1, min: 0, max: 30, show: sells, help: "In Prozent des Verkaufspreises, zum Beispiel für Makler und Löschung der Grundschuld. Eine Steuer auf den Gewinn rechnet der Plan nicht. In Deutschland ist der Verkauf einer durchgehend selbst bewohnten Immobilie meist steuerfrei. War sie zwischendurch vermietet und liegt der Kauf weniger als zehn Jahre zurück, frag nach." },
+          { id: "sellPenalty", label: "Vorfälligkeitsentschädigung", type: "money", min: 0, show: function (I) { return sells(I) && fixedThen(I); }, note: "Betrag im Jahr des Verkaufs. Er zählt nur, solange die Zinsbindung läuft.", help: "Löst du den Kredit während der Zinsbindung ab, verlangt die Bank dafür meist Geld. Wie viel, hängt vom Zinsunterschied, der Restschuld und der Restlaufzeit ab. Frag die Bank nach einer Schätzung. Zehn Jahre nach der vollständigen Auszahlung kannst du mit sechs Monaten Frist kündigen, dann fällt nichts an." },
           { id: "homeRent", label: "Miete danach pro Monat (heutiger Betrag)", type: "money", suffix: mon(), min: 0, show: sells, help: "Kaltmiete für eine passende Wohnung, in heutigen Preisen. Heizung, Strom und Nebenkosten zahlst du auch als Eigentümer, sie gehören in den Bedarf." },
           { id: "homeRentRise", label: "Miete steigt pro Jahr um", type: "pct", dec: 1, min: 0, max: 15, show: sells },
           { id: "homeCost", label: "Eigentümerkosten, die wegfallen, pro Monat", type: "money", suffix: mon(), min: 0, show: sells, help: "Zum Beispiel Instandhaltung und nicht umlegbares Hausgeld, in heutiger Kaufkraft. Trag nur ein, was in deinem Bedarf steckt, denn der Plan zieht es dort ab. Die Kreditrate gehört nicht dazu, sie fällt von selbst weg." },
+          { id: "homeFund", label: "Rücklage fürs Haus, die dann frei wird", type: "money", min: 0, show: sells, extra: fundBtn("homeFund", "have"), help: "Geld, das du für Reparaturen zurückgelegt hast und das nicht schon bei ETF oder weiteren Anlagen steht. Der Plan rechnet mit dem heutigen Betrag, weil du bis zum Verkauf auch davon ausgibst." },
+          { id: "homeFundSave", label: "Rate für diese Rücklage pro Monat", type: "money", suffix: mon(), min: 0, show: function (I) { return sells(I) && sellYear(I) < joint(I).year; }, extra: fundBtn("homeFundSave", "rate"), help: "Ab dem Verkauf bis zum Ruhestand geht diese Rate in ETFs. Sondertilgungen gehören nicht hierher. Stehen sie beim Kredit, zählt der Plan sie nach dem Verkauf von selbst als frei." },
           { id: "sellTo", label: "Erlös anlegen in", type: "seg", show: sells, options: [{ v: "etf", l: "ETF" }, { v: "other", l: "Weitere Anlagen" }, { v: "btc", l: "Bitcoin" }],
             note: function (I) { var l = homeLoans(I).map(function (x) { return x.name; }); return l.length ? "Vorher löst der Erlös ab: " + l.join(", ") + "." + (!I.homeLoans && l.length > 1 ? " Kein Kredit ist einer selbst bewohnten Immobilie zugeordnet, deshalb zählen alle. Zuordnen kannst du sie im Gesamtvermögen." : "") : "Laufende Kredite stehen nicht im Plan, der ganze Erlös wird angelegt."; } }
         ] },

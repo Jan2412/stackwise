@@ -55,10 +55,11 @@
       row("Zusammen", function (x) { return M(x.total); })
     ])));
     box.appendChild(h("h3", {}, ["Was der Verkauf " + s.year + " bringt"]));
-    box.appendChild(table(["Betrag im Jahr " + s.year, ""], [["Verkaufspreis", M(s.value)], ["Kosten des Verkaufs", "−" + M(s.cost)]].concat(s.debt > 0 ? [["Restschuld (" + s.names.join(", ") + ")", "−" + M(s.debt)]] : [], [["Bleibt für das Vermögen", M(s.net)]])));
+    box.appendChild(table(["Betrag im Jahr " + s.year, ""], [["Verkaufspreis", M(s.value)], ["Kosten des Verkaufs", "−" + M(s.cost)]].concat(s.penalty > 0 ? [["Vorfälligkeitsentschädigung", "−" + M(s.penalty)]] : [], s.debt > 0 ? [["Restschuld (" + s.names.join(", ") + ")", "−" + M(s.debt)]] : [], s.fund > 0 ? [["Rücklage, die frei wird", M(s.fund)]] : [], [["Bleibt für das Vermögen", M(s.net)]])));
     var more = res.rows.filter(function (x) { return !x.retired && x.homeMore != null; })[0], n = [];
-    if (more) n.push("Bis zum Ruhestand vergleicht der Plan die Miete mit der bisherigen Kreditrate und den Eigentümerkosten. " + (more.homeMore > 0 ? "Im ersten Jahr kostet das Wohnen " + M(more.homeMore) + " mehr, das kommt aus dem Vermögen." : "Im ersten Jahr werden " + M(-more.homeMore) + " frei, die gehen in ETFs."));
-    if (s.debt > 0 && s.fixed) n.push("Läuft die Zinsbindung beim Verkauf noch, verlangt die Bank meist eine Vorfälligkeitsentschädigung. Rechne sie in die Verkaufskosten ein.");
+    if (more) n.push("Bis zum Ruhestand vergleicht der Plan die Miete mit der bisherigen Kreditrate und den Eigentümerkosten" + (+I.homeFundSave > 0 ? " samt Rücklage" : "") + ". " + (more.homeMore > 0 ? "Im ersten Jahr kostet das Wohnen " + M(more.homeMore) + " mehr, das kommt aus dem Vermögen." : "Im ersten Jahr werden " + M(-more.homeMore) + " frei, die gehen in ETFs."));
+    if (s.debt > 0 && s.fixed && !(s.penalty > 0)) n.push("Läuft die Zinsbindung beim Verkauf noch, verlangt die Bank meist eine Vorfälligkeitsentschädigung. Sie fehlt noch, trag sie bei den Angaben ein.");
+    if (s.fund > 0 || +I.homeFundSave > 0) n.push("Beim Behalten zählt die Rücklage nicht zum Vermögen, weil sie für das Haus gedacht ist.");
     n.push("Der Wert der Immobilie steht sonst nirgends im Plan, auch nicht im Vermögen. Alle Angaben zum Verkauf sind Schätzungen, besonders Preis und Mietsteigerung.");
     p(n.join(" "), "mut sm");
     return box;

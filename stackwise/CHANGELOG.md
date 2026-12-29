@@ -1,7 +1,8 @@
 ## 1.52.0
 
 - Haushaltsplan: Du kannst jetzt den Verkauf eurer selbst bewohnten Immobilie einplanen, zum Ruhestand oder in einem Jahr deiner Wahl. Der Erlös geht nach Verkaufskosten und Restschuld in ETFs, weitere Anlagen oder Bitcoin, ab dann zahlt der Plan Miete.
-- Wert, Wertänderung und zugeordnete Kredite kommen aus dem Gesamtvermögen. Miete, Mietsteigerung und Verkaufskosten trägst du ein.
+- Wert, Wertänderung und zugeordnete Kredite kommen aus dem Gesamtvermögen. Miete, Mietsteigerung und Verkaufskosten trägst du ein, bei laufender Zinsbindung auch die Vorfälligkeitsentschädigung.
+- Rücklagen fürs Haus, die nach dem Verkauf frei werden, lassen sich mit einem Klick aus „Mein Plan“ übernehmen.
 - Die neue Karte „Immobilie verkaufen oder behalten?“ stellt beide Wege nebeneinander, samt Wert der Immobilie am Planende, und nennt die höchste Miete, mit der das Geld noch bis zum Schluss reicht.
 - „Hält der Plan?“, Stress-Test und Zufallstest rechnen den Verkauf mit. Ohne geplanten Verkauf ändert sich an deinen Ergebnissen nichts.
 

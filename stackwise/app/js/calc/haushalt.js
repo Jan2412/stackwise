@@ -22,8 +22,9 @@
     loans: [], loanMode: "run",   // Kredite aus dem Gesamtvermögen in EUR, siehe core/kredit.js
     /* Selbst bewohnte Immobilie verkaufen und danach zur Miete wohnen. sellWhen: "retire" = zum Ruhestand, "year" = am 1.1. von sellYear.
        homeValue und homeRent (Miete im Monat) heute, homeCost = laufende Kosten als Eigentümer im Monat, die wegfallen (heutige Kaufkraft),
-       homeLoans = ids der Kredite, die der Erlös ablöst, null = alle; sellTo = "etf" | "other" | "btc" */
-    sellHome: false, sellWhen: "retire", sellYear: null, homeValue: 0, homeGrowth: 2, sellCost: 5, homeLoans: null, homeRent: 0, homeRentRise: 2, homeCost: 0, sellTo: "etf",
+       homeLoans = ids der Kredite, die der Erlös ablöst, null = alle; sellPenalty = Vorfälligkeitsentschädigung, zählt nur bei laufender Zinsbindung;
+       homeFund = Rücklage fürs Haus, die beim Verkauf frei wird, homeFundSave = Rate dafür im Monat, die ab dann bis zum Ruhestand in ETFs geht; sellTo = "etf" | "other" | "btc" */
+    sellHome: false, sellWhen: "retire", sellYear: null, homeValue: 0, homeGrowth: 2, sellCost: 4, sellPenalty: 0, homeFund: 0, homeFundSave: 0, homeLoans: null, homeRent: 0, homeRentRise: 2, homeCost: 0, sellTo: "etf",
     events: [],         // [{type:'ausgabe'|'einnahme'|'bedarf'|'pause', year, to, amount}]
     custom: null, crashes: null
   };
@@ -125,7 +126,7 @@
     function side(y) { return y < retireYear + (+I.sideYears || 0) ? 12 * Math.max(0, +I.sideJob || 0) : 0; }
     /* Verkauf der Immobilie am 1.1.: Wert minus Kosten minus Restschuld geht ins Vermögen, ab dann kommt die Miete dazu und Eigentümerkosten fallen weg. */
     var sale = saleOf(I, retireYear, endYear); I.sale = sale ? { year: sale.year, loans: I.homeLoans } : null;
-    if (sale) { var st = BN.kredit ? BN.kredit.settle(I, retireYear, endYear) : { debt: 0, names: [], fixed: false }; Object.assign(sale, st); sale.net = sale.value - sale.cost - sale.debt; }
+    if (sale) { var st = BN.kredit ? BN.kredit.settle(I, retireYear, endYear) : { debt: 0, names: [], fixed: false }; Object.assign(sale, st); sale.penalty = sale.debt > 0 && sale.fixed ? Math.max(0, +I.sellPenalty || 0) : 0; sale.fund = Math.max(0, +I.homeFund || 0); sale.net = sale.value - sale.cost - sale.penalty - sale.debt + sale.fund; }
     function homeRent(y) { return sale && y >= sale.year ? 12 * Math.max(0, +I.homeRent || 0) * Math.pow(1 + (+I.homeRentRise || 0) / 100, y - cy) : 0; }
     function homeCost(y) { return sale && y >= sale.year ? 12 * Math.max(0, +I.homeCost || 0) * Math.pow(inf, y - cy) : 0; }
     var hasLoan = !!BN.kredit && BN.kredit.active(I);
@@ -180,7 +181,7 @@
         etf = etf * half + se; etfBas += se; oth *= halfO;
         row.saveBtc = sb; row.saveEtf = se;
         // Miete statt Kreditrate und Eigentümerkosten: Was sie mehr kostet, kommt aus dem Vermögen, was frei wird, geht in ETFs
-        if (sale && y >= sale.year) { row.homeMore = row.homeRent - homeCost(y) - (BN.kredit ? BN.kredit.freed(I, y, endYear) : 0); if (row.homeMore > 0) spend += row.homeMore; else { etf -= row.homeMore; etfBas -= row.homeMore; } }
+        if (sale && y >= sale.year) { row.homeMore = row.homeRent - homeCost(y) - (BN.kredit ? BN.kredit.freed(I, y, endYear) : 0) - 12 * Math.max(0, +I.homeFundSave || 0); if (row.homeMore > 0) spend += row.homeMore; else { etf -= row.homeMore; etfBas -= row.homeMore; } }
       } else {
         // Kreditrate kommt zum Bedarf dazu. Eine Ablösung wird am 1.1. bezahlt, das Geld wächst also nicht mehr mit
         row.loan = hasLoan ? BN.kredit.due(I, y, retireYear, endYear) : 0; tot.loan += row.loan;

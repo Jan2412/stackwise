@@ -1,3 +1,9 @@
+## 1.50.0
+
+- Haushaltsplan: Neu ist die Tabelle „Wann reicht es wie sicher?“. Sie zeigt für fünf Ruhestandsalter und drei Bedarfe, wie oft das Geld im strengen Zufallstest reicht, und nennt den frühesten Ruhestand mit mindestens 80 %, wenn es in der Tabelle einen gibt.
+- Haushaltsplan: Du kannst einen Nebenverdienst für die ersten Jahre im Ruhestand eintragen, etwa aus Teilzeit. Verschiebst du den Ruhestand, wandert er mit. Im Stress-Test gibt es ihn auch als Hebel.
+- Ohne Nebenverdienst ändert sich an deinen Ergebnissen nichts.
+
 ## 1.49.0
 
 - Haushaltsplan: Neu ist „Umschichten und sparen“. Du kannst den Bitcoin-Anteil begrenzen, erst ab dem Ruhestand oder schrittweise bis dahin. Was am 1. Januar über dem Höchstanteil liegt, verkauft der Plan, zieht die Steuer ab und legt den Rest in ETFs an.

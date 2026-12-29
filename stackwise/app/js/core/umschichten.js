@@ -25,6 +25,15 @@
     }
     return { rate: ok / n, byTrend: by.map(function (x, i) { return all[i] ? x / all[i] : null; }) };
   }
+  // Rechnet list[i].res eine Variante nach der anderen, dazwischen kann die Seite reagieren. Bricht ab, sobald box nicht mehr auf der Seite steht
+  function work(list, box, onStep, onDone) {
+    var i = 0, step = function () {
+      if (!box.isConnected) return;
+      list[i].res = rate(list[i].I); i++;
+      if (i < list.length) { onStep(); setTimeout(step, 20); } else onDone();
+    };
+    setTimeout(step, 30);
+  }
   // Beste Variante. Bei fast gleichem Ergebnis die mit dem höheren Anteil, dann ab dem Ruhestand: Sie ändert am wenigsten
   function best(list) {
     var top = Math.max.apply(null, list.map(function (v) { return v.res.rate; }));
@@ -48,7 +57,7 @@
   }
   function view(I, set) {
     if (!BN.planhalt.hasBtc(I)) return null;
-    var h = BN.ui.h, key = keyOf(I), ready = done[key], box = h("div", {}), run = 0;
+    var h = BN.ui.h, key = keyOf(I), ready = done[key], box = h("div", {});
     var table = function (list) {
       var b = ready ? best(list) : null, rows = [];
       list.forEach(function (v) { var r = rows[rows.length - 1]; if (r && r.max === v.max) r[v.mode] = v; else { r = { max: v.max }; r[v.mode] = v; rows.push(r); } });
@@ -73,18 +82,11 @@
       box.appendChild(h("p", { class: "mut sm" }, ["So oft reicht das Geld bis zum Planungsalter, in " + BN.fmt.num(N, 0) + " Verläufen des strengen Zufallstests" + (+I.cutPct > 0 ? ", mit " + BN.fmt.num(+I.cutPct, 0) + "\u00a0% weniger Ausgaben in knappen Jahren" : "") + ". Dort wächst Bitcoin mal gar nicht mehr, mal wie bisher, und auch ETFs schwanken. Das sind Annahmen, keine Prognose. Bei weniger als 2 Punkten Unterschied gilt der höhere Anteil als gleich gut und wird vorgeschlagen. Das Kursmodell des Plans spielt hier keine Rolle."]));
     };
     function start() {
-      var list = variants(I), i = 0, me = ++run; draw(list, true);
-      var step = function () {   // eine Variante nach der anderen, dazwischen kann die Seite reagieren
-        if (me !== run || !box.isConnected) return;
-        list[i].res = rate(list[i].I); i++;
-        if (i < list.length) { draw(list, true); setTimeout(step, 20); return; }
-        done[key] = ready = list; order.push(key); if (order.length > 8) delete done[order.shift()];
-        draw(list);
-      };
-      setTimeout(step, 30);
+      var list = variants(I); draw(list, true);
+      work(list, box, function () { draw(list, true); }, function () { done[key] = ready = list; order.push(key); if (order.length > 8) delete done[order.shift()]; draw(list); });
     }
     draw(ready);
     return h("section", { class: "card", id: "umschichten" }, [h("h2", {}, ["Wie viel Bitcoin im Ruhestand?"]), box]);
   }
-  BN.umschichten = { SHARES: SHARES, N: N, variants: variants, rate: rate, best: best, verdict: verdict, view: view };
+  BN.umschichten = { SHARES: SHARES, N: N, variants: variants, rate: rate, work: work, best: best, verdict: verdict, view: view };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -8,7 +8,7 @@ const vm = require("vm"), fs = require("fs"), path = require("path");
 const APP = path.join(__dirname, "..", "app");
 const FILES = ["data/prices.js", "data/market.js", "data/chronik.js", "data/bip39.js", "js/core/model.js", "js/core/rente.js", "js/core/sim.js", "js/core/market.js",
   "js/core/indicators.js", "js/core/analysis.js", "js/core/toolcalc.js", "js/core/ledger.js", "js/core/csvimport.js",
-  "js/calc/bbd.js", "js/calc/dca.js", "js/calc/fire.js", "js/calc/entnahme.js", "js/calc/haushalt.js", "js/core/planhalt.js", "js/core/umschichten.js", "js/calc/smartdca.js", "js/core/vermoegen.js", "js/core/kredit.js", "js/core/anlageplan.js", "js/core/prognose.js", "js/core/rendite.js", "js/core/etfsteuer.js", "js/core/plantarget.js", "js/core/calcpage.js", "js/core/pdf.js", "js/core/notfall.js"];
+  "js/calc/bbd.js", "js/calc/dca.js", "js/calc/fire.js", "js/calc/entnahme.js", "js/calc/haushalt.js", "js/core/planhalt.js", "js/core/umschichten.js", "js/core/sicherheit.js", "js/calc/smartdca.js", "js/core/vermoegen.js", "js/core/kredit.js", "js/core/anlageplan.js", "js/core/prognose.js", "js/core/rendite.js", "js/core/etfsteuer.js", "js/core/plantarget.js", "js/core/calcpage.js", "js/core/pdf.js", "js/core/notfall.js"];
 
 const ctx = { console, Math, Date };
 ctx.window = ctx; ctx.self = ctx;
@@ -715,6 +715,25 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
   V.slice(0, 5).forEach(v => { v.res = U.rate(v.I, 300); }); ok(V.slice(0, 5).every(v => v.res.rate >= 0 && v.res.rate <= 1 && v.res.byTrend.length === 3), "Vergleich: Quoten");
   const L = [0.27, 0.36, 0.37, 0.30].map((x, i) => ({ max: [100, 70, 50, 30][i], mode: i ? "retire" : "off", res: { rate: x, byTrend: [0, 0.1, 0.8] } }));
   ok(U.best(L).max === 70 && U.verdict(b, L).includes("70"), "Vergleich: fast gleich gut heißt höherer Anteil"); L[0].res.rate = 0.36; ok(U.best(L).mode === "off" && U.verdict(b, L).includes("bringt hier nichts"), "Vergleich: ohne spürbaren Vorteil keine Grenze");
+}
+
+// ---------------------------------------------------------------- Haushaltsplan: Nebenverdienst und Tabelle „Wann reicht es wie sicher?“
+{
+  const H = BN.calc.haushalt, cy = m.currentYear(), b = { birthYear: cy - 41, retireAge: 51, planAge: 90, btc: 0.5, btcSave: 0, etf: 300000, etfSave: 1000, etfReturn: 5, need: 3000, rent: 0, pension1: 1500, model: "median", taxEtf: 0, partner: false }, X = cy + 10;
+  const r = o => H.run(Object.assign({}, b, o)), a = r({ sideJob: 1000, sideYears: 5 }), n = r({}), at = (q, y) => q.rows.find(x => x.year === y);
+  ok(a.rows.filter(x => x.side > 0).map(x => x.year).join() === [0, 1, 2, 3, 4].map(i => X + i).join(), "Nebenverdienst: genau die ersten fünf Jahre");
+  near(at(a, X).side, 12000 * at(a, X).defl, 1e-9, "Nebenverdienst: in heutiger Kaufkraft"); near(at(n, X).fromEtf - at(a, X).fromEtf, at(a, X).side, 1e-9, "Nebenverdienst: weniger aus dem Vermögen");
+  ok(a.totals.wealthEnd > n.totals.wealthEnd && JSON.stringify(n.rows) === JSON.stringify(r({ sideJob: 1000, sideYears: 0 }).rows) && at(a, X).need === at(n, X).need, "Nebenverdienst: Bedarf bleibt, ohne Jahre keine Wirkung");
+  ok(at(r({ sideJob: 5000 }), X).surplus > 0 && at(r({ sideJob: 1000, retireAge: 55 }), X + 4).side > 0, "Nebenverdienst: Überschuss ins Depot, wandert mit dem Ruhestand");
+  const k = { btc: 0, etf: 400000, etfSave: 0, cutPct: 20 }; ok(r(Object.assign({ sideJob: 1500, sideYears: 10 }, k)).totals.cutYears < r(k).totals.cutYears, "Nebenverdienst: weniger knappe Jahre");
+  const S = BN.sicherheit, J = Object.assign({}, H.DEFAULTS, b, { age: 41, events: [{ type: "bedarf", year: X + 5, amount: 2000 }] }), V = S.variants(J);
+  ok(V.length === 15 && V[0].age === 49 && V[0].year === X - 2 && V[0].need === 2400 && V[0].I.events[0].amount === 1600 && V.find(v => v.plan && v.f === 1).I.need === 3000 && J.events[0].amount === 2000, "Tabelle: Alter und Bedarf, auch bei späterem Bedarf", V[0]);
+  ok(S.variants(Object.assign({}, J, { retireAge: 42 })).every(v => v.age > 41) && S.variants(Object.assign({}, J, { retireAge: 88 })).every(v => v.age < 90), "Tabelle: kein Alter vor heute oder nach Planende");
+  V.forEach(v => { v.res = BN.umschichten.rate(v.I, 200); }); const q = (g, f) => V.find(v => v.age === g && v.f === f).res.rate;
+  ok(q(57, 1) >= q(49, 1) && q(51, 0.8) >= q(51, 1), "Tabelle: später und sparsamer ist sicherer", V.map(v => v.res.rate));
+  const fmt0 = BN.fmt; BN.fmt = Object.assign({}, fmt0, { money: String });
+  V.forEach(v => { v.res = { rate: v.age >= 55 && v.f === 1 ? 0.81 : 0.45 }; }); ok(S.verdict(J, V).includes("in 45\u00a0% der Verläufe") && S.verdict(J, V).includes("ab 55 beim vollen Bedarf"), "Tabelle: Satz nennt das erste Alter ab 80 %", S.verdict(J, V));
+  V.forEach(v => { v.res = { rate: 0.4 }; }); ok(S.verdict(J, V).includes("erreicht keine Kombination"), "Tabelle: 80 % nicht erreichbar"); BN.fmt = fmt0;
 }
 
 // ---------------------------------------------------------------- Zusammenveranlagung: Freigrenze je Person

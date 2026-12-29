@@ -143,23 +143,23 @@
       var row = { year: y, age: a1, age2: partner ? a2 : null, price: P, retired: retired, need: 0, p1: 0, p2: 0, inc2: 0, rent: 0, side: 0, fromEtf: 0, fromBtc: 0, gap: 0, saveBtc: 0, saveEtf: 0, surplus: 0, btcSold: 0, loan: 0, kv: 0, shift: 0, shiftTax: 0, btcShift: 0, cut: 0 };
       row.wealthBefore = (btc + bN) * P + etf + oth;   // Stand am 1.1.
       if (shiftOn && y > cy) shift(row, y, P);
-      var spend = oneOff;   // einmalige Ausgaben auch in der Ansparphase aus den Töpfen
+      var half, halfO, spend = oneOff;   // einmalige Ausgaben auch in der Ansparphase aus den Töpfen
       if (!retired) {
         var n = y === cy ? rest : 12, gE = Math.pow(rY, n / 12), gO = Math.pow(1 + rO, n / 12);
         var f = Math.pow(sInc, i), se = pause ? 0 : n * I.etfSave * f;
         var sb = pause ? 0 : n * f * (I.btcSave + (partner ? I.partnerBtcSave || 0 : 0));
-        // Bitcoin: alle Monatsraten des Jahres zum Kurs vom 1.1.; ETF: Jahressparbetrag zum Jahresbeginn, dann Rendite bis Jahresende
+        // Bitcoin: alle Monatsraten des Jahres zum Kurs vom 1.1.; ETF: monatlich gespart, im Schnitt zur Jahresmitte. half = zweite Hälfte der Rendite, sie kommt nach den Ausgaben
         if (P > 0 && sb > 0) { if (m.holdTax(I, y)) { bN += sb / P; basN += sb; } else { btc += sb / P; btcBas += sb; } }
-        etf = (etf + se) * gE;
-        etfBas += se; oth *= gO;
+        half = Math.sqrt(gE); halfO = Math.sqrt(gO);
+        etf = etf * half + se; etfBas += se; oth *= halfO;
         row.saveBtc = sb; row.saveEtf = se;
       } else {
         // Kreditrate kommt zum Bedarf dazu. Eine Ablösung wird am 1.1. bezahlt, das Geld wächst also nicht mehr mit
         row.loan = hasLoan ? BN.kredit.due(I, y, retireYear, endYear) : 0; tot.loan += row.loan;
         var lump = I.loanMode === "payoff" ? row.loan : 0;
         if (lump > 0) pull(row, lump, P);
-        // Depot wächst übers Jahr, entnommen wird am Jahresende; Bitcoin wird zum Kurs vom 1.1. verkauft
-        etf *= rY; oth *= 1 + rO;
+        // Ausgegeben wird übers Jahr verteilt, gerechnet zur Jahresmitte: halbe Rendite, Entnahme, halbe Rendite. Bitcoin wird zum Kurs vom 1.1. verkauft
+        half = Math.sqrt(rY); halfO = Math.sqrt(1 + rO); etf *= half; oth *= halfO;
         var pen = BN.rente.year(I, y, retireYear), idxR = I.rentIndex ? defl : 1;
         row.kv = pen.kv; tot.kv += pen.kv;   // Krankenversicherung bis zur Rente kommt zum Bedarf dazu
         if (left && row.wealthBefore < left[y] * defl) { row.cut = 12 * needBase * defl * cutK; needBase *= 1 - cutK; tot.cut += row.cut; tot.cutYears++; }
@@ -177,6 +177,7 @@
       }
       if (!retired && oneOff) row.need = oneOff;
       if (spend > 0) pull(row, spend, P);
+      etf *= half; oth *= halfO;
       tot.etf += row.fromEtf; tot.btc += row.fromBtc; tot.gap += row.gap;
       if (row.gap > 0 && firstGap == null) firstGap = y;
       if (btc < 1e-12) btc = 0; if (bN < 1e-12) bN = basN = 0; if (etf < 1e-9) etf = 0; if (oth < 1e-9) oth = 0;

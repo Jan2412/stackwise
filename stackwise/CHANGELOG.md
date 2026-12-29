@@ -1,3 +1,8 @@
+## 1.51.0
+
+- Haushaltsplan und FIRE-Rechner: Sparraten und Ausgaben verteilen sich beim ETF-Depot jetzt übers Jahr, gerechnet wird mit der Jahresmitte. Bisher wuchs das Depot im Haushaltsplan ein ganzes Jahr, bevor der Bedarf abging, das war etwas zu günstig. Der FIRE-Rechner entnahm schon am Jahresanfang, das war etwas zu vorsichtig. Beide rechnen das ETF-Depot jetzt gleich.
+- Deine Ergebnisse ändern sich dadurch leicht, auch in gespeicherten Plänen: Im Haushaltsplan werden sie etwas ungünstiger, im FIRE-Rechner mit ETF-Depot meist etwas günstiger. Pläne ganz ohne ETFs und weitere Anlagen bleiben gleich.
+
 ## 1.50.0
 
 - Haushaltsplan: Neu ist die Tabelle „Wann reicht es wie sicher?“. Sie zeigt für fünf Ruhestandsalter und drei Bedarfe, wie oft das Geld im strengen Zufallstest reicht, und nennt den frühesten Ruhestand mit mindestens 80 %, wenn es in der Tabelle einen gibt.

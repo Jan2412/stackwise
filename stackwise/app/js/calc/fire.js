@@ -92,6 +92,11 @@
       }
       return sell(net, P, y, rate, true);
     }
+    function fromEtf(net, sum) {   // netto aus dem Depot, sum = [brutto, netto] wächst mit
+      var d = etf > 0 && net > 0 ? BN.calc.haushalt.draw(etf, etfBas, tE, net) : [0, 0]; if (!(d[0] > 0)) return;
+      etfBas *= 1 - d[0] / etf; etf -= d[0]; if (etf < 1e-6) etf = etfBas = 0;
+      sum[0] += d[0]; sum[1] += d[1];
+    }
     function buy(amount, P, y) { if (amount <= 0) return 0; var b = amount / P; lotY.push(y); lotB.push(b); lotC.push(P); btc += b; return b; }
 
     // Vom laufenden Jahr zählen die restlichen Monate zum heutigen Kurs, wie im Haushaltsplan. Eine Zeile gibt es dafür nicht
@@ -101,7 +106,7 @@
       ev.forEach(function (e) { if (e.type === "parttime" && cy >= +e.year && cy <= +(e.to || e.year)) pt = +e.amount || 0; });
       var s0 = left * (pt != null ? pt : +I.saveRate || 0), e0 = pt != null ? 0 : left * (+I.etfSave || 0);
       buy(s0, spot, cy); tot.saved += s0; tot.savedEtf += e0;
-      etfBas += e0; etf = (etf + e0) * Math.pow(rE * (prices.etf && prices.etf[cy] || 1), left / 12);
+      etfBas += e0; var g0 = Math.pow(rE * (prices.etf && prices.etf[cy] || 1), left / 24); etf = (etf * g0 + e0) * g0;
     }
 
     for (var k = 0; k < n; k++) {
@@ -120,7 +125,7 @@
         bought = buy(save, P, y);   // Sparrate des Jahres zum Kurs am 1.1. (wie im Sparplan-Rechner)
         tot.saved += save;
         saveEtf = part != null ? 0 : etfSave * Math.pow(1 + inc, k);   // in Teilzeit zählt nur die dort eingetragene Rate
-        etf += saveEtf; etfBas += saveEtf; tot.savedEtf += saveEtf;
+        tot.savedEtf += saveEtf;
       } else {
         rentY = rent * (I.rentIndex ? Math.pow(1 + infl, y - cy) : 1);   // Miete in heutigen Beträgen
         if (hasLoan) loanY = loanF * BN.kredit.due(I, y, X, y0 + n - 1);
@@ -131,10 +136,13 @@
       }
       if (extraIn > 0) { bought += buy(extraIn, P, y); tot.income += extraIn; }
       if (y === X && btcPre == null) { btcPre = btc; valPre = btc * P + etf; etfPre = etf; }
-      // zuerst aus dem ETF-Depot, der Rest aus Bitcoin; danach wächst das Depot übers Jahr
-      var target = netW + extraOut, d = etf > 0 && target > 0 ? BN.calc.haushalt.draw(etf, etfBas, tE, target) : [0, 0];
-      if (d[0] > 0) { etfBas *= 1 - d[0] / etf; etf -= d[0]; if (etf < 1e-6) etf = etfBas = 0; }
-      etf *= rE * (prices.etf && prices.etf[y] || 1);
+      // Zuerst aus dem ETF-Depot, der Rest aus Bitcoin. Gespart und ausgegeben wird übers Jahr verteilt, gerechnet zur Jahresmitte wie im Haushaltsplan:
+      // halbe Rendite, Sparraten und Entnahme, halbe Rendite. Nur die Ablösung von Krediten ist schon am 1.1. fällig
+      var target = netW + extraOut, half = Math.sqrt(rE * (prices.etf && prices.etf[y] || 1)), d = [0, 0];
+      if (I.loanMode === "payoff" && loanY > 0) fromEtf(Math.min(target, loanY), d);
+      etf = etf * half + saveEtf; etfBas += saveEtf;
+      fromEtf(target - (I.loanMode === "payoff" ? Math.min(target, loanY) : 0), d);
+      etf *= half;
       var w = withdraw(target - d[1], P, y);
       btc -= w.sold; if (btc < 1e-12) btc = 0;
       tot.net += w.net + d[1]; tot.tax += w.tax + d[0] - d[1]; tot.expense += extraOut;

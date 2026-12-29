@@ -147,14 +147,15 @@ near(ent.rows[ent.rows.length - 1].btc, 0.2397, 0.015, "Entnahmeplan: Rest am En
 
 const hh = BN.calc.haushalt.run({});
 // Die Referenz zählt das laufende Jahr voll (2051). Hier zählen nur die Monate, die noch kommen, im Dezember also keiner
-ok(hh.reachYear === 2047, "Haushaltsplan: Geld reicht bis 2047", hh.reachYear);
-near(hh.rows[0].etfValue, (120000 + 3600) * 1.05, 1e-9, "Haushaltsplan: ETF 2027 (Jahressparbetrag zum Jahresbeginn)");
+// Seit 1.51 gehen Ausgaben und Sparraten zur Jahresmitte vom Depot ab oder hinein (vorher am Jahresende und Jahresanfang: 2047)
+ok(hh.reachYear === 2046, "Haushaltsplan: Geld reicht bis 2046", hh.reachYear);
+near(hh.rows[0].etfValue, 120000 * 1.05 + 3600 * Math.sqrt(1.05), 1e-9, "Haushaltsplan: ETF 2027 (Sparbetrag zur Jahresmitte)");
 // Haushalt mit Partner (Beispiel der Referenz: Partner 42, 0,01 BTC, 25 €/Monat, Rente 900 € ab 67; gemeinsamer Ruhestand 2042 = Partner 58)
 const hp = BN.calc.haushalt.run({ partner: true, retireAge: 61, partnerAge: 42, partnerBtc: 0.01, partnerBtcSave: 25, pension2: 900 });
 ok(hp.retireYear === 2042, "Partner: ein gemeinsamer Ruhestandsbeginn (2042)", hp.retireYear);
 ok(hp.reachYear === 2076 && hp.ok, "Partner: Geld reicht bis Planende 2076", hp.reachYear);
 near(hp.wealthRetire, 659757, 0.01, "Partner: Vermögen zum Ruhestand (Referenz mit vollem laufendem Jahr: 754.497)");
-near(hp.rows.find(r => r.year === 2041).etfValue, 120000 * Math.pow(1.05, 15) + 3600 * 1.05 * (Math.pow(1.05, 15) - 1) / 0.05, 1e-9, "Partner: ETF-Sparrate läuft bis zum gemeinsamen Ruhestand");
+near(hp.rows.find(r => r.year === 2041).etfValue, 120000 * Math.pow(1.05, 15) + 3600 * Math.sqrt(1.05) * (Math.pow(1.05, 15) - 1) / 0.05, 1e-9, "Partner: ETF-Sparrate läuft bis zum gemeinsamen Ruhestand");
 near(hp.rows.find(r => r.year === 2027).btc, 0.04 + 900 / m.price(2027, { model: "cycle" }, "EUR"), 1e-9, "Partner: Bitcoin beider Personen");
 
 ok(Math.abs(hp.incomeShare - 0.52) < 0.01, "Partner: Renten und Miete decken 52 %", hp.incomeShare);
@@ -171,9 +172,9 @@ ok(hp.rows.find(r => r.p1 > 0).year === 2048 && hp.rows.find(r => r.p2 > 0).year
 { // Laufendes Jahr: am 15. Juni kommen noch sechs Raten und ein halbes Jahr Rendite
   const t = m.D.today, HR = BN.calc.haushalt.run, o = { btc: 1, btcSave: 100, etf: 100000, etfSave: 100, other: 1000, otherReturn: 2, age: 45, retireAge: 47 };
   m.D.today = new Date(Date.UTC(2026, 5, 15)); const a = HR(o).rows[0], P27 = m.price(2027, { model: "cycle" }, "EUR"); m.D.today = new Date(Date.UTC(2026, 0, 1)); const b = HR(o).rows[0]; m.D.today = t;
-  near(a.etfValue, ((100000 + 600) * Math.sqrt(1.05) + 1200) * 1.05 + 1000 * Math.pow(1.02, 1.5), 1e-9, "Laufendes Jahr: halbes Jahr Rendite im Juni");
+  near(a.etfValue, (100000 * Math.sqrt(1.05) + 600 * Math.pow(1.05, 0.25)) * 1.05 + 1200 * Math.sqrt(1.05) + 1000 * Math.pow(1.02, 1.5), 1e-9, "Laufendes Jahr: halbes Jahr Rendite im Juni");
   near(a.btc, 1 + 600 / m.price(2026, { model: "cycle" }, "EUR") + 1200 / P27, 1e-9, "Laufendes Jahr: sechs Bitcoin-Raten im Juni");
-  near(b.etfValue, ((100000 + 1100) * Math.pow(1.05, 11 / 12) + 1200) * 1.05 + 1000 * Math.pow(1.02, 23 / 12), 1e-9, "Laufendes Jahr: elf Raten im Januar");
+  near(b.etfValue, (100000 * Math.pow(1.05, 11 / 12) + 1100 * Math.pow(1.05, 11 / 24)) * 1.05 + 1200 * Math.sqrt(1.05) + 1000 * Math.pow(1.02, 23 / 12), 1e-9, "Laufendes Jahr: elf Raten im Januar");
   const p0 = HR({ partner: true }), p1 = HR({}); ok(p0.totals.wealthEnd === p1.totals.wealthEnd && p0.input.partnerAge === 45, "Partner ohne Angaben ändert nichts am Ergebnis", p0.input);
 }
 // Crash-Modell (Referenz: BBD-Standardplan, −75 % im Jahr 2027 → höchster LTV 241,4 % im Jahr 2028; Vorlage 2022: 248,3 % im Jahr 2027)
@@ -320,9 +321,9 @@ ok(BN.calc.fire.crashRate({ needBase: "retire", btc: 0.1 }) === 0, "FIRE: Ernstf
   const rI = i => X({ rent: 1000, rentIndex: i, inflation: 2, needBase: "today" }).ok; ok(rI(true) && !rI(false), "FIRE: Miete mit und ohne Inflation");
   const b = X({ btc: 1, etf: 12000, etfReturn: 0, exitYear: 2027 });
   ok(b.rows[0].sold === 0 && b.rows[1].sold > 0 && b.rows[1].fromEtf === 0, "FIRE: erst ETF, dann Bitcoin", b.rows.slice(0, 2));
-  // 100.000 € verdoppeln sich bis zum Ausstieg: halber Gewinnanteil, 18,4625 % darauf
+  // 100.000 € verdoppeln sich bis zum Ausstieg und wachsen bis zur Jahresmitte weiter, 18,4625 % auf den Gewinnanteil
   const t = X({ tax: "DE", etf: 100000, etfReturn: (Math.pow(2, 1 / 3) - 1) * 100 }).rows.find(r => r.year === 2030);
-  near(t.tax, 12000 / (1 - 0.184625 / 2) - 12000, 1e-6, "FIRE: Steuer auf ETF-Gewinne", t.tax);
+  near(t.tax, 12000 / (1 - 0.184625 * (1 - Math.pow(2, -3.5 / 3))) - 12000, 1e-6, "FIRE: Steuer auf ETF-Gewinne", t.tax);
   const need = o => FI.run(Object.assign({}, o)).needRate;
   ok(need({ etf: 50000 }) < need({}) && need({ rent: 1000 }) < need({}) && need({ etfSave: 200 }) < need({}), "FIRE: ETF und Miete senken die nötige Sparrate", [need({}), need({ etf: 50000 }), need({ rent: 1000 }), need({ etfSave: 200 })]);
 }
@@ -734,6 +735,18 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
   const fmt0 = BN.fmt; BN.fmt = Object.assign({}, fmt0, { money: String });
   V.forEach(v => { v.res = { rate: v.age >= 55 && v.f === 1 ? 0.81 : 0.45 }; }); ok(S.verdict(J, V).includes("in 45\u00a0% der Verläufe") && S.verdict(J, V).includes("ab 55 beim vollen Bedarf"), "Tabelle: Satz nennt das erste Alter ab 80 %", S.verdict(J, V));
   V.forEach(v => { v.res = { rate: 0.4 }; }); ok(S.verdict(J, V).includes("erreicht keine Kombination"), "Tabelle: 80 % nicht erreichbar"); BN.fmt = fmt0;
+}
+
+// ---------------------------------------------------------------- Sparen und Ausgeben übers Jahr verteilt: Haushaltsplan, FIRE und Monatsrechnung
+{
+  const cy = m.currentYear(), X = cy + 10, b = { birthYear: cy - 41, partner: false, btc: 0, etf: 900000, etfSave: 1000, etfReturn: 6, taxEtf: 0, rent: 0, pension1: 0, kv1: 0, inflation: 2, model: "own", ownReturn: 4 };
+  const run = (o, p) => ({ h: BN.calc.haushalt.run(Object.assign({}, b, { btcSave: 0, other: 0, retireAge: 51, need: 4000, planAge: 80 }, o), null, p), f: BN.calc.fire.run(Object.assign({}, b, { calcMode: "exit", exitMode: "fixed", exitYear: X, saveRate: 0, saveIncrease: 0, needMonthly: 4000, endAge: 80 }, o), null, p) });
+  const at = (r, y) => r.rows.find(x => x.year === y), same = (r, msg) => ok(r.h.rows.every(x => Math.abs(x.etfValue - at(r.f, x.year).etfValue) < 1e-6 * Math.max(1, x.etfValue)), msg, [at(r.h, X), at(r.f, X)]);
+  const r = run({}); same(r, "ETF-Depot in beiden Rechnern gleich"); same(run({ taxEtf: 18.4625 }), "auch mit Steuer"); same(run({}, { [X]: 0.7, [X + 1]: 1.2 }), "auch mit schwankender Rendite");
+  let e = 900000 * Math.pow(1.06, BN.calc.haushalt.restMonths() / 12), g = Math.pow(1.06, 1 / 12); for (let k = 0; k < BN.calc.haushalt.restMonths(); k++) e += 1000 * Math.pow(g, k + 0.5);
+  for (let y = cy + 1; y <= X + 9; y++) for (let k = 0; k < 12; k++) e = e * g + (y < X ? 1000 : -4000 * Math.pow(1.02, y - cy)) * Math.sqrt(g);
+  near(at(r.h, X + 9).etfValue, e, 2e-3, "Jahresmitte trifft die Rechnung Monat für Monat");
+  near(at(BN.calc.haushalt.run(Object.assign({}, b, { etf: 0, etfSave: 0, other: 500000, otherReturn: 2, retireAge: 51, need: 3000, planAge: 80 })), X).othValue, (500000 * Math.pow(1.02, (BN.calc.haushalt.restMonths() / 12) + 9.5) - 36000 * Math.pow(1.02, 10)) * Math.sqrt(1.02), 1e-9, "Weitere Anlagen: Entnahme zur Jahresmitte");
 }
 
 // ---------------------------------------------------------------- Zusammenveranlagung: Freigrenze je Person

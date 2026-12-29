@@ -20,7 +20,7 @@
 
   function render(el) {
     injectCss();
-    var D = V().data(), asked = {}, sim = { id: null, units: null }, toEur = V().toEur;
+    var D = V().data(), asked = {}, sim = { id: null, units: null }, fillNext = null, toEur = V().toEur;
     function rules() { return BN.ledger.rules(BN.ledger.store.taxRules()); }
     function saveRules(p) { BN.ledger.store.saveTaxRules(Object.assign({}, BN.ledger.store.taxRules(), p)); draw(); }
     function save() { D.edit = "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);   // Kennung dieser Eingabe, siehe base() in util.js
@@ -61,6 +61,7 @@
       etf.forEach(refresh);   // vor der Anzeige, damit sie weiß, welche Kurse noch unterwegs sind
       var C = E().compute(D.items, R, new Date(), toEur);
       el.appendChild(result(C, R));
+      var fc = refillCard(C, R); if (fc) el.appendChild(fc);
       el.appendChild(fundsCard(C));
       if (C.positions.some(function (p) { return p.ok && p.units > 0; })) el.appendChild(saleCard(C, R));
       el.appendChild(yearsCard(C));
@@ -161,6 +162,25 @@
           h("div", { class: "et-foot" }, [h("button", { class: "btn", onclick: add }, ["Eintragen"]), h("small", { class: "mut" }, ["Einträge von Hand ersetzen die automatischen desselben Jahres."])])])]);
     }
 
+    // Rest des Pauschbetrags: so viele Anteile verkaufen und gleich wieder kaufen
+    function refillCard(C, R) {
+      var a = E().refill(C, false), b = C.next.noBase ? null : E().refill(C, true), cy = C.now.year;
+      if (!C.positions.some(function (p) { return p.ok && p.units > 0; })) return null;
+      var useNext = b && (fillNext == null ? !(a.left >= 10 && a.list.length) : fillNext), x = useNext ? b : a, top = x.list[0], T = [];
+      var nm = function (p) { return "„" + (p.it.name || "ETF") + "“"; };
+      if (!(x.left > 1)) T.push(h("p", {}, ["Der Pauschbetrag " + x.year + " ist schon aufgebraucht."]));
+      else if (top) T.push(h("p", {}, ["Vom Pauschbetrag " + x.year + (useNext ? " bleiben nach der Vorabpauschale voraussichtlich " : " sind noch ") + ca(top.est, eur(x.left)) + (useNext ? "" : " übrig") + ". Verkaufe " + (top.all ? "alle " : "") + uTxt(top.units) + " Stück " + nm(top.p) + " und kaufe sie gleich wieder: " + ca(top.est, eur(top.gain)) + " Gewinn bleiben steuerfrei" +
+        (top.saves >= 0.5 ? ", und du sparst später bis zu " + eur(top.saves) + " Steuer." : ".") + (top.all && x.room - top.taxable > 1 ? " Den Pauschbetrag füllt das noch nicht ganz." : "")]));
+      else T.push(h("p", {}, ["Vom Pauschbetrag " + x.year + " sind " + eur(x.left) + " frei. " + (x.unknown.length ? "Wie viele Stück dafür nötig sind, lässt sich nicht rechnen, weil für " + x.unknown.map(nm).join(", ") + " der Kaufpreis fehlt." : "Zurzeit hat kein ETF einen Gewinn, den du damit steuerfrei mitnehmen könntest.")]));
+      if (x.left > 1 && top && x.list.length > 1) T.push(h("p", { class: "sm" }, ["Du brauchst nur einen davon:"]), h("ul", { class: "et-list sm" }, x.list.map(function (l) {
+        return h("li", {}, [h("span", {}, [(l.p.it.name || "ETF") + ": " + (l.all ? "alle " : "") + uTxt(l.units) + " Stück"]), h("span", {}, [ca(l.est, eur(l.gain)) + " Gewinn, " + eur(l.proceeds) + " Verkaufswert"])]);
+      })));
+      else if (x.left > 1 && top) T.push(h("p", { class: "sm" }, ["Verkaufswert: " + eur(top.proceeds) + " beim heutigen Kurs."]));
+      if (x.carry > 1 && top) T.push(h("p", { class: "sm" }, ["Darin sind " + eur(x.carry) + " aus einem früheren Verlust enthalten. Er wird zuerst verrechnet."]));
+      if (x.left > 1 && top) T.push(h("p", { class: "mut sm" }, ["Der Pauschbetrag verfällt am Jahresende" + (useNext ? "" : ", der Verkauf muss also noch " + cy + " ausgeführt sein") + ". Nötig ist ein Freistellungsauftrag bei der Bank" + (R.joint ? ", bei Paaren ein gemeinsamer" : "") + ". Zieh Ordergebühren und den Unterschied zwischen Kauf- und Verkaufskurs von der Ersparnis ab. Die Bank verkauft die ältesten Stücke zuerst, liegt derselbe ETF bei mehreren Banken, rechnet jede für sich." + (useNext ? " Kommen im Lauf des Jahres noch Ausschüttungen oder Zinsen dazu, bleibt weniger übrig, deshalb lohnt sich ein Blick gegen Jahresende." : "")]));
+      return h("section", { class: "card", id: "et-refill" }, [h("h2", {}, ["Pauschbetrag ausnutzen"]),
+        b ? BN.ui.tabs([{ id: false, label: "Noch " + cy }, { id: true, label: "Ab Januar " + (cy + 1) }], function (v) { fillNext = v; draw(); }, !!useNext) : null].concat(T));
+    }
     function saleCard(C, R) {
       var open = C.positions.filter(function (p) { return p.ok && p.units > 0; }), p = open.find(function (x) { return x.it.id === sim.id; }) || open[0];
       var u = sim.id === p.it.id && sim.units != null ? Math.min(sim.units, p.units) : p.units, o = {}; o[p.it.id] = { units: u };

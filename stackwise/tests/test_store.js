@@ -258,6 +258,15 @@ const ids = l => (l || []).map(x => x.id).join();
       ok(!SH.differs("haushalt", Object.assign({}, F, { retireAge: 67, partnerAge: 41 })).includes("pensionCut"), "Ruhestand im Rentenalter: nichts zu melden");
       SH.set({ pensionHave1: 700 }); F = SH.take("haushalt", F, ["pensionCut"]); ok(F.pensionCut === true && F.pensionHave1 === 700, "Übernehmen bringt den erreichten Anspruch mit", F);
     }
+    // Steigerung und Rentenbeginn (1.49): haben einen neutralen Standard, gelten in beiden Rechnern
+    {
+      ["fire", "haushalt"].forEach(id => Object.assign(B.calc[id].DEFAULTS, { pension1: 1500, pensionIndex: true, pensionRise: 0, pensionStart1: null, pensionStart2: null })); ["fire", "haushalt"].forEach(id => { B.store.del("in:" + id); B.store.del("plan:" + id); });
+      let F = load("fire"); ok(F.pensionRise === 0 && F.pensionStart1 === null && !SH.differs("fire", F).some(k => /pensionRise|pensionStart/.test(k)), "Rentenbeginn: ohne Eintrag alles wie bisher", F);
+      F.pensionStart1 = "2053-01"; SH.push("fire", "pensionStart1", F); ok(load("haushalt").pensionStart1 === "2053-01" && SH.show("pensionStart1", "2053-01") === "01/2053", "Rentenbeginn gilt in beiden Rechnern");
+      const alt = Object.assign({}, load("fire"), { pensionStart1: null }); ok(SH.differs("fire", alt).includes("pensionStart1"), "Plan ohne Rentenbeginn meldet die Abweichung");
+      ok(SH.take("fire", alt, ["pension1"]).pensionStart1 === "2053-01", "Übernehmen bringt den Rentenbeginn mit");
+      ok(!SH.differs("fire", Object.assign({}, load("fire"), { pensionRise: 1 })).includes("pensionRise") && SH.differs("fire", Object.assign({}, load("fire"), { pensionIndex: false, pensionRise: 1 })).includes("pensionRise"), "Eigene Steigerung zählt nur ohne Inflationsausgleich");
+    }
     B.calc = D0; if (sa) B.store.set("shared:assumptions", sa); else B.store.del("shared:assumptions");
     for (const id in keep) [["in:", 0], ["plan:", 1]].forEach(([p, i]) => keep[id][i] != null ? B.store.set(p + id, keep[id][i]) : B.store.del(p + id));
   }

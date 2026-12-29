@@ -48,7 +48,7 @@
     }, 0);
   }
 
-  /* Feld-Definition: {id,label,type:'num'|'money'|'btc'|'pct'|'year'|'select'|'check'|'seg', options:[{v,l,s}], min,max,step,suffix,help,note,show(I)}; s = kleine zweite Zeile im Knopf (seg), note = Hinweis unter dem Feld */
+  /* Feld-Definition: {id,label,type:'num'|'money'|'btc'|'pct'|'year'|'month'|'select'|'check'|'seg', options:[{v,l,s}], min,max,step,suffix,help,note,show(I)}; s = kleine zweite Zeile im Knopf (seg), note = Hinweis unter dem Feld */
   function parseNum(s, kind) {
     if (typeof s === "number") return s;
     s = String(s).trim().replace(/[\s€$%]|CHF|BTC/gi, "");
@@ -84,6 +84,10 @@
       var off = !!(fd.off && fd.off(I));   // gesperrt: ausgegraut und ohne Haken
       var c = h("input", { type: "checkbox", id: domId, checked: !!v && !off, disabled: off, onchange: function () { onChange(fd.id, c.checked); } });
       return h("label", { class: "chk" + (off ? " off" : "") }, [c, " " + (fd.text || fd.label)]);
+    }
+    if (fd.type === "month") {   // „JJJJ-MM“ oder null; ohne Monatsauswahl im Browser geht auch „1/2053“
+      var mo = h("input", { type: "month", id: domId, value: v || "", placeholder: "MM/JJJJ", "aria-label": fd.label, onchange: function () { var s = mo.value.trim(), p = BN.vermoegen.parseMonth(s); if (s && !p) { mo.value = v || ""; return; } onChange(fd.id, p || null); } });
+      return mo;
     }
     if (fd.type === "text") {
       var t = h("input", { id: domId, value: v == null ? "" : v, class: inline ? "inl" : "", onchange: function () { onChange(fd.id, t.value); } });

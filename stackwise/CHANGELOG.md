@@ -1,3 +1,12 @@
+## 1.49.0
+
+- Haushaltsplan: Neu ist „Umschichten und sparen“. Du kannst den Bitcoin-Anteil begrenzen, erst ab dem Ruhestand oder schrittweise bis dahin. Was am 1. Januar über dem Höchstanteil liegt, verkauft der Plan, zieht die Steuer ab und legt den Rest in ETFs an.
+- Haushaltsplan: Unten auf der Seite vergleicht „Wie viel Bitcoin im Ruhestand?“ mehrere Höchstanteile mit dem strengen Zufallstest und nennt den, mit dem das Geld am häufigsten reicht. Ein Klick übernimmt ihn in den Plan.
+- Haushaltsplan: Du kannst angeben, um wie viel Prozent du die Ausgaben in knappen Jahren senken würdest. Beim Ergebnis steht, in wie vielen Jahren das nötig wäre. Beides gibt es auch als Hebel im Stress-Test.
+- FIRE-Rechner und Haushaltsplan: Für jede Rente lässt sich jetzt der Monat eintragen, ab dem sie laut Bescheid gezahlt wird. Im ersten Jahr zählen dann nur die Monate ab dort. Statt mit der Inflation können die Renten auch um einen eigenen Satz steigen, etwa 1 % im Jahr. Beides gehört zu den gemeinsamen Annahmen.
+- ETF-Steuer: „Pauschbetrag ausnutzen“ zeigt, wie viele ETF-Anteile du verkaufen und gleich wieder kaufen kannst, damit der Rest des Sparerpauschbetrags nicht verfällt, für dieses Jahr und ab Januar.
+- Ohne neue Eingaben ändert sich an deinen Ergebnissen und gespeicherten Plänen nichts.
+
 ## 1.48.0
 
 - Stress-Test, Monte Carlo: Neu ist ein strenger Zufallstest. Bisher galt das Power Law in jedem Verlauf weiter und ETFs brachten jedes Jahr dieselbe Rendite, das Ergebnis war deshalb eher zu günstig. Jetzt wächst Bitcoin je Verlauf irgendwo zwischen gar nicht mehr und so stark wie bisher, darf unter das untere Band fallen, und ETFs brechen auch einmal um 30 % oder mehr ein. Das bisherige Ergebnis steht daneben.

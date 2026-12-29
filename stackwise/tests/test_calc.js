@@ -8,7 +8,7 @@ const vm = require("vm"), fs = require("fs"), path = require("path");
 const APP = path.join(__dirname, "..", "app");
 const FILES = ["data/prices.js", "data/market.js", "data/chronik.js", "data/bip39.js", "js/core/model.js", "js/core/rente.js", "js/core/sim.js", "js/core/market.js",
   "js/core/indicators.js", "js/core/analysis.js", "js/core/toolcalc.js", "js/core/ledger.js", "js/core/csvimport.js",
-  "js/calc/bbd.js", "js/calc/dca.js", "js/calc/fire.js", "js/calc/entnahme.js", "js/calc/haushalt.js", "js/core/planhalt.js", "js/calc/smartdca.js", "js/core/vermoegen.js", "js/core/kredit.js", "js/core/anlageplan.js", "js/core/prognose.js", "js/core/rendite.js", "js/core/etfsteuer.js", "js/core/plantarget.js", "js/core/calcpage.js", "js/core/pdf.js", "js/core/notfall.js"];
+  "js/calc/bbd.js", "js/calc/dca.js", "js/calc/fire.js", "js/calc/entnahme.js", "js/calc/haushalt.js", "js/core/planhalt.js", "js/core/umschichten.js", "js/calc/smartdca.js", "js/core/vermoegen.js", "js/core/kredit.js", "js/core/anlageplan.js", "js/core/prognose.js", "js/core/rendite.js", "js/core/etfsteuer.js", "js/core/plantarget.js", "js/core/calcpage.js", "js/core/pdf.js", "js/core/notfall.js"];
 
 const ctx = { console, Math, Date };
 ctx.window = ctx; ctx.self = ctx;
@@ -648,6 +648,73 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
   ok(!V.histFresh(j, T), "Kurse: alter Stand ohne Jahreskurse wird neu geholt");
   const r = V.applyHist(j, { cur: "EUR", ref: null, prices: { "2026-01-02": 10, "2026-02-02": 12.5, "2026-12-21": 15 }, dividends: { "2026-02-10": 0.2 } }, T);
   ok(r.changed === 1 && j.txs.map(x => x.units).join() === "8,7,8" && !j.txs[0].est && j.txs[1].est && j.hist.y[2026].a === 10 && j.hist.y[2026].z === 15 && j.hist.p["2026-02"] === 12.5 && V.histFresh(j, T), "Kurse: geschätzte Sparplan-Käufe nachgerechnet", j);
+}
+
+// ---------------------------------------------------------------- Pauschbetrag ausnutzen: verkaufen und neu kaufen
+{
+  const E = BN.etfTax, T = new Date("2026-12-22T12:00:00Z"), hist = { p: {}, y: { 2025: { d: "2025-01-02", a: 100, z: 110 }, 2026: { d: "2026-01-02", a: 110, z: 118 } }, d: {} };
+  const A = x => Object.assign({ id: "a", type: "etf", name: "World", lastPrice: 120, lastCur: "EUR", hist, txs: [{ id: "1", date: "2025-01-02", type: "buy", units: 1000, fiat: 100000 }] }, x);
+  const R = { joint: true }, tax = (items, id, units) => E.sale(items, R, T, null, { [id]: { units } }).taxNow;
+  const c = E.compute([A()], R, T), f = E.refill(c, false), t = f.list[0];
+  near(f.left, 760.3, 1e-9, "Pauschbetrag: Rest nach der Vorabpauschale");
+  ok(t.units === Math.floor(760.3 / 0.7 / (20 - 1.771)) && t.units === 59 && !t.all, "Pauschbetrag: Stückzahl mit Teilfreistellung und angerechneter Vorabpauschale", t);
+  ok(tax([A()], "a", t.units) === 0 && tax([A()], "a", t.units + 1) > 0, "Pauschbetrag: ein Stück mehr kostet Steuer");
+  near(t.saves, t.gain * 0.7 * 0.26375, 1e-9, "Pauschbetrag: gesparte Steuer");
+  const n = E.refill(c, true); near(n.left, 2000 - 2464 * 0.7, 1e-9, "Pauschbetrag im nächsten Jahr: nach der Vorabpauschale");
+  ok(n.year === 2027 && n.list[0].units === Math.floor(275.2 / 0.7 / (20 - 1.771 - 2.464)), "Pauschbetrag im nächsten Jahr: Vorabpauschale 2026 schon angerechnet", n.list[0]);
+  // Teure Stücke zuerst: Der Verlust darin macht Platz für mehr Gewinn
+  const two = A({ txs: [{ id: "1", date: "2026-02-02", type: "buy", units: 10, fiat: 1500 }, { id: "2", date: "2026-03-02", type: "buy", units: 1000, fiat: 100000 }] }), l2 = E.refill(E.compute([two], R, T), false).list[0];
+  ok(l2.units === 10 + Math.floor((2000 / 0.7 + 300) / 20) && tax([two], "a", l2.units) === 0 && tax([two], "a", l2.units + 1) > 0, "Pauschbetrag: älteste Stücke zuerst, auch mit Verlust", l2);
+  // Verlust aus einem Vorjahr wird zuerst verrechnet, spart aber keinen Pauschbetrag
+  const old = A({ txs: A().txs.concat({ id: "3", date: "2025-06-02", type: "sell", units: 500, fiat: 45000 }) }), lo = E.refill(E.compute([old], R, T), false), l3 = lo.list[0];
+  ok(lo.carry > 2000 && lo.left === 2000 && tax([old], "a", l3.units) === 0 && Math.abs(l3.saves - (l3.taxable - lo.carry) * 0.26375) < 1e-6, "Pauschbetrag: mit Verlustvortrag", lo.carry);
+  const small = A({ id: "b", txs: [{ id: "1", date: "2026-02-02", type: "buy", units: 5.5, fiat: 500 }] }), m = E.refill(E.compute([small, A()], R, T), false);
+  ok(m.list.length === 2 && m.list[0].p.it.id === "a" && m.list[1].all && m.list[1].units === 5.5, "Pauschbetrag: zuerst der ETF, der ihn ganz füllt", m.list);
+  const none = E.refill(E.compute([A({ txs: [], units: 1000, date: "2026-10-01" })], R, T), false); ok(!none.list.length && none.unknown.length === 1, "Pauschbetrag: ohne Kaufpreis keine Zahl");
+  ok(!E.refill(E.compute([A({ lastPrice: 90 })], R, T), false).list.length, "Pauschbetrag: ohne Gewinn nichts zu tun");
+}
+
+// ---------------------------------------------------------------- Rentenbeginn nach Monat und eigene Steigerung
+{
+  const R = BN.rente, cy = m.currentYear(), I = { age: 41, partner: true, partnerAge: 45, pension1: 1500, pension2: 1000, pensionAge1: 67, pensionAge2: 67, kv1: 300, kv2: 200, inflation: 0, pensionIndex: true };
+  const s = R.start(I, false), J = Object.assign({}, I, { pensionStart1: (s + 1) + "-01", pensionStart2: R.start(I, true) + "-11" });
+  ok(R.start(J, false) === s + 1 && R.year(J, s, 2036).p1 === 0 && R.year(J, s + 1, 2036).p1 === 18000 && R.startText(J) === "01/" + (s + 1), "Rentenbeginn: Januar nach dem Jahr des Rentenalters");
+  const y2 = R.start(I, true), a = R.year(J, y2, 2036); ok(a.p2 === 2000 && a.kv === 12 * 300 + 10 * 200, "Rentenbeginn im November: zwei Monate Rente, zehn Monate Krankenversicherung", a);
+  ok(JSON.stringify(R.year(Object.assign({}, I, { pensionStart1: null, pensionRise: 3 }), s, 2036)) === JSON.stringify(R.year(I, s, 2036)) && JSON.stringify(R.year(Object.assign({}, I, { pensionStart1: "Mist" }), s, 2036)) === JSON.stringify(R.year(I, s, 2036)), "Ohne Monat und mit Inflation rechnet alles wie bisher");
+  const K = Object.assign({}, I, { pensionIndex: false, inflation: 3 }); near(R.year(Object.assign({}, K, { pensionRise: 1 }), s, 2036).p1, 18000 * Math.pow(1.01, s - cy), 1e-12, "Renten steigen um einen eigenen Satz"); ok(R.year(K, s, 2036).p1 === 18000, "Ohne Satz bleiben sie gleich");
+  const C = Object.assign({}, I, { pensionCut: true, pensionHave1: 700 }); ok(R.pension(Object.assign({}, C, { pensionStart1: (s + 1) + "-01" }), 2036, false) < R.pension(C, 2036, false), "Kürzung: späterer Beginn, kleinerer Anteil der Jahre");
+  const F = o => BN.calc.fire.run(Object.assign({ birthYear: 1985, btc: 0.5, calcMode: "exit", saveRate: 500, needMonthly: 3000, pension1: 2500, pensionIndex: false, model: "own", ownReturn: 6 }, o));
+  ok(F({}).endValue < F({ pensionRise: 2, exitMode: "fixed", exitYear: F({}).exitYear }).endValue && F({ pensionStart1: "2060-01", exitMode: "fixed", exitYear: 2050 }).rows.find(x => x.year === 2055).pension === 0, "FIRE rechnet mit Steigerung und Beginn");
+}
+
+// ---------------------------------------------------------------- Haushaltsplan: Bitcoin-Anteil begrenzen, in knappen Jahren sparen
+{
+  const H = BN.calc.haushalt, cy = m.currentYear(), b = { birthYear: cy - 41, retireAge: 51, planAge: 90, btc: 2, btcSave: 0, etf: 100000, etfSave: 1000, etfReturn: 5, need: 3000, rent: 0, pension1: 1500, model: "median", taxEtf: 0, partner: false }, X = cy + 10;
+  const r = o => H.run(Object.assign({}, b, o)), share = x => x.btcValue / x.wealth, strip = x => JSON.stringify([x.rows, x.totals]);
+  ok(strip(r({})) === strip(r({ btcMax: 10, btcFrom: cy + 2, cutPct: 0 })) && r({}).totals.shift === 0, "Ohne Auswahl ändert sich nichts");
+  const a = r({ btcShift: "retire", btcMax: 50 }), at = (q, y) => q.rows.find(x => x.year === y);
+  ok(a.rows.filter(x => x.year < X).every(x => !x.shift) && at(a, X).shift > 0, "Ab dem Ruhestand: vorher bleibt alles in Bitcoin");
+  { const x = at(a, X); near(at(r({}), X).wealthBefore, x.wealthBefore, 1e-12, "Umschichten: Vermögen vorher gleich"); near(x.btc * x.price, x.wealthBefore / 2, 1e-9, "Umschichten: genau auf den Höchstanteil"); }
+  ok(a.rows.every(x => !x.retired || (x.btc + x.btcSold) * x.price <= x.wealthBefore * 0.5 + 1), "Danach nie über dem Höchstanteil");
+  const st = r({ etf: 0, etfSave: 0, btcShift: "step", btcMax: 40, btcFrom: cy + 1 }); [1, 5, 10].forEach(i => { const x = at(st, cy + i); near((x.btc + x.btcSold) * x.price, x.wealthBefore * (1 - 0.6 * i / 10), 1e-9, "Schrittweise: Anteil im Jahr " + i); });
+  ok(at(r({ etf: 0, etfSave: 0, btcShift: "step", btcMax: 40, btcFrom: cy + 6 }), cy + 5).shift === 0 && at(r({ etf: 0, etfSave: 0, btcShift: "step", btcMax: 40, btcFrom: cy + 6 }), cy + 6).shift > 0, "Schrittweise: späterer Beginn");
+  // Steuer: auf den Gewinnanteil, Anteil nach der Steuer genau am Ziel
+  const t = at(r({ btcShift: "retire", btcMax: 50, taxBtc: 25, btcBasis: 50000 }), X), g = 1 - 50000 / (2 * t.price);
+  near(t.shiftTax, t.shift * g * 0.25, 1e-9, "Umschichten: Steuer auf den Gewinn"); near((2 - t.btcShift) * t.price, (t.wealthBefore - t.shiftTax) / 2, 1e-9, "Umschichten: Anteil nach Steuer");
+  const n = at(r({ btc: 0, btcSave: 2000, btcShift: "retire", btcMax: 0, hold: false }), X); ok(n.shiftTax > 0 && n.btc < 1e-9 && Math.abs(n.shift - n.btcShift * n.price) < 1e-3, "Umschichten: Käufe ohne Haltefrist kosten Steuer", n);
+  ok(r({ btc: 0, btcShift: "step", btcMax: 50 }).totals.shift === 0, "Ohne Bitcoin nichts umzuschichten");
+  // Knappe Jahre
+  const arm = { btc: 0, etf: 400000, etfSave: 0, etfReturn: 5 }, c0 = r(arm), c = r(Object.assign({ cutPct: 20 }, arm)), k = c.rows.find(x => x.cut > 0);
+  ok(c.totals.cutYears > 0 && c.reachYear >= c0.reachYear && c.totals.gap < c0.totals.gap, "Sparen in knappen Jahren: Geld reicht länger", [c0.reachYear, c.reachYear]);
+  near(k.need, 12 * 3000 * k.defl * 0.8, 1e-9, "Sparen: 20 % weniger Bedarf"); near(k.cut, 12 * 3000 * k.defl * 0.2, 1e-9, "Sparen: Betrag");
+  ok(r(Object.assign({}, arm, { etf: 5e6, cutPct: 20 })).totals.cutYears === 0 && c.rows.every(x => x.retired || !x.cut), "Sparen: nicht bei genug Vermögen und nicht vor dem Ruhestand");
+  const kv = r(Object.assign({}, arm, { cutPct: 20, kv1: 300 })), q = kv.rows.find(x => x.cut > 0 && x.kv > 0); near(q.need - q.kv, 12 * 3000 * q.defl * 0.8, 1e-9, "Sparen: Krankenversicherung bleibt");
+  // Vergleich der Höchstanteile
+  const U = BN.umschichten, V = U.variants(Object.assign({}, H.DEFAULTS, b, { btcShift: "step", btcMax: 60 }));
+  ok(V.length === 11 && V[0].mode === "off" && V.filter(v => v.max === 60).length === 2 && U.variants(b).length === 9, "Vergleich: eigener Höchstanteil kommt dazu", V.map(v => v.max));
+  V.slice(0, 5).forEach(v => { v.res = U.rate(v.I, 300); }); ok(V.slice(0, 5).every(v => v.res.rate >= 0 && v.res.rate <= 1 && v.res.byTrend.length === 3), "Vergleich: Quoten");
+  const L = [0.27, 0.36, 0.37, 0.30].map((x, i) => ({ max: [100, 70, 50, 30][i], mode: i ? "retire" : "off", res: { rate: x, byTrend: [0, 0.1, 0.8] } }));
+  ok(U.best(L).max === 70 && U.verdict(b, L).includes("70"), "Vergleich: fast gleich gut heißt höherer Anteil"); L[0].res.rate = 0.36; ok(U.best(L).mode === "off" && U.verdict(b, L).includes("bringt hier nichts"), "Vergleich: ohne spürbaren Vorteil keine Grenze");
 }
 
 // ---------------------------------------------------------------- Zusammenveranlagung: Freigrenze je Person

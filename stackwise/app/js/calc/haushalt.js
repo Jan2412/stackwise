@@ -8,13 +8,16 @@
     age: 45, birthYear: null, btc: 0.03, btcSave: 50, btcBasis: 0,
     etf: 120000, etfSave: 300, etfReturn: 5, other: 0, otherReturn: 2, saveIncrease: 0,
     rent: 650, rentIndex: true,
-    pension1: 1400, pensionAge1: 67, pensionIndex: true,
+    pension1: 1400, pensionAge1: 67, pensionIndex: true, pensionRise: 0, pensionStart1: null, pensionStart2: null,   // Steigerung ohne Inflationsausgleich in %, Beginn „JJJJ-MM“
     partner: false, partnerAge: null, partnerBirthYear: null, partnerBtc: 0, partnerBtcSave: 0, pension2: 0, pensionAge2: 67, kv1: 0, kv2: 0,
     pensionHave1: 0, pensionHave2: 0, pensionCut: false,   // Renten bei frühem Ruhestand kürzen (core/rente.js); ohne geöffneten Plan setzt die Seite den gemeinsamen Wert ein
     // partnerAge null = so alt wie du; ist ein Geburtsjahr da, ergibt sich das Alter daraus
     retireAge: 58, need: 5000, planAge: 92,
     model: "cycle", ownReturn: 8, fromToday: false, cur: "EUR", inflation: 2,
     taxIncome: 0, taxEtf: null, etfTaxSeen: true, taxBtc: 0, hold: true,   // taxEtf null = ohne; die Seite setzt den gemeinsamen Satz ein
+    // Bitcoin über btcMax % des Vermögens in ETFs umschichten: "off", "retire" = ab dem Ruhestand, "step" = ab btcFrom Jahr für Jahr bis dahin
+    btcShift: "off", btcMax: 50, btcFrom: null,
+    cutPct: 0,   // Ausgaben in knappen Jahren um so viel % senken
     loans: [], loanMode: "run",   // Kredite aus dem Gesamtvermögen in EUR, siehe core/kredit.js
     events: [],         // [{type:'ausgabe'|'einnahme'|'bedarf'|'pause', year, to, amount}]
     custom: null, crashes: null
@@ -32,6 +35,8 @@
     } else for (var k in OLD) if (I[k] === OLD[k]) { I[k] = DEFAULTS[k]; if (k === "partnerAge") I.partnerBirthYear = null; }   // nie mit Partner gerechnet: Beispielwerte weg
     return I;
   }
+
+  var TIGHT = 2;   // Rendite über der Inflation, mit der ein Jahr als knapp gilt
 
   // Volle Monate, die vom laufenden Jahr noch kommen. Die Rate dieses Monats steckt schon im Bestand
   function restMonths() { return 11 - BN.model.D.today.getUTCMonth(); }
@@ -59,7 +64,7 @@
     if (endYear < y0) endYear = y0;
     var retireYear = Math.max(y0, cy + (I.retireAge - I.age));   // mit Partner für beide gemeinsam
     var btc = I.btc + (partner ? I.partnerBtc || 0 : 0), btcBas = I.btcBasis || 0, bN = 0, basN = 0, etf = I.etf, etfBas = I.etf, oth = I.other, othBas = I.other;
-    var rows = [], tot = { need: 0, income: 0, gap: 0, etf: 0, btc: 0, loan: 0, kv: 0 }, firstGap = null, wealthRetire = null, wealthRetireReal = null;
+    var rows = [], tot = { need: 0, income: 0, gap: 0, etf: 0, btc: 0, loan: 0, kv: 0, shift: 0, shiftTax: 0, cut: 0, cutYears: 0 }, firstGap = null, wealthRetire = null, wealthRetireReal = null;
     // Betrag aus ETF, dann weiteren Anlagen, dann Bitcoin holen
     function pull(row, spend, P) {
       var d = draw(etf, etfBas, tE, spend);
@@ -83,7 +88,38 @@
       }
       row.gap += rest > 0.01 ? rest : 0;
     }
+    /* Höchstanteil von Bitcoin am 1.1. des Jahres y, 1 = keine Grenze. Schrittweise sinkt er ab from in gleichen Schritten bis zum ersten Ruhestandsjahr.
+       Umgeschichtet wird nur, was darüber liegt: verkaufen, Steuer zahlen, den Rest in ETFs. Zurückgekauft wird nie. */
+    var shiftOn = I.btcShift === "retire" || I.btcShift === "step", max = Math.max(0, Math.min(100, +I.btcMax || 0)) / 100, from = Math.min(retireYear, +I.btcFrom || y0);
+    function cap(y) {
+      if (!shiftOn) return 1;
+      if (y >= retireYear) return max;
+      return I.btcShift === "step" && y >= from ? 1 - (1 - max) * (y - from + 1) / (retireYear - from + 1) : 1;
+    }
+    function shift(row, y, P) {
+      var c = cap(y); if (c >= 1 || !(P > 0)) return;
+      // erst der ältere Bestand, dann Käufe ohne Haltefrist. x so, dass der Anteil nach der Steuer genau c ist
+      [[btc, btcBas, tB], [bN, basN, m.HOLD.rate / 100]].forEach(function (p, k) {
+        var B = (btc + bN) * P, V = p[0] * P, over = B - c * (B + etf + oth); if (!(over > 1e-6) || !(V > 0)) return;
+        var t = p[2] * (p[1] >= V ? 0 : 1 - p[1] / V), x = Math.min(V, over / (1 - c * t)), q = x / P;
+        if (k) { basN *= 1 - q / bN; bN -= q; } else { btcBas *= 1 - q / btc; btc -= q; }
+        etf += x * (1 - t); etfBas += x * (1 - t); row.shift += x; row.shiftTax += x * t; row.btcShift += q;
+      });
+      tot.shift += row.shift; tot.shiftTax += row.shiftTax;
+    }
     var hasLoan = !!BN.kredit && BN.kredit.active(I);
+    /* Knappe Jahre: Das Vermögen am 1.1. reicht nicht für alles, was bis Planende nach Renten und Miete noch zu zahlen ist, wenn es nur mit der
+       Inflation und TIGHT % im Jahr darüber wächst. left[y] = dafür nötiges Vermögen in heutiger Kaufkraft. */
+    var cutK = Math.max(0, Math.min(100, +I.cutPct || 0)) / 100, left = null;
+    if (cutK > 0) {
+      left = {}; left[endYear + 1] = 0;
+      for (var z = endYear; z >= retireYear; z--) {
+        var dz = Math.pow(inf, z - cy), pz = BN.rente.year(I, z, retireYear), nz = I.need, xz = 0;
+        for (k = 0; k < EL; k++) { if (ev[k].type === "bedarf" && z >= ev[k].year) nz = +ev[k].amount; else if (ev[k].type === "ausgabe" && z === +ev[k].year) xz += +ev[k].amount; }
+        var lz = hasLoan ? BN.kredit.due(I, z, retireYear, endYear) : 0;
+        left[z] = left[z + 1] / (1 + TIGHT / 100) + Math.max(0, 12 * nz + (lz + pz.kv - pz.p1 - pz.p2 - 12 * I.rent * (I.rentIndex ? dz : 1) * (1 - tI)) / dz) + xz / dz;
+      }
+    }
     // Vom laufenden Jahr zählen nur die restlichen Monate, bei Sparraten und Rendite.
     // Es erzeugt keine Zeile; Bitcoin wird zum heutigen Kurs gekauft.
     var rest = restMonths();
@@ -101,8 +137,9 @@
         else if (e.type === "bedarf" && y >= e.year) needBase = +e.amount;
       }
       if (inflow > 0) { etf += inflow; etfBas += inflow; }
-      var row = { year: y, age: a1, age2: partner ? a2 : null, price: P, retired: retired, need: 0, p1: 0, p2: 0, inc2: 0, rent: 0, fromEtf: 0, fromBtc: 0, gap: 0, saveBtc: 0, saveEtf: 0, surplus: 0, btcSold: 0, loan: 0, kv: 0 };
+      var row = { year: y, age: a1, age2: partner ? a2 : null, price: P, retired: retired, need: 0, p1: 0, p2: 0, inc2: 0, rent: 0, fromEtf: 0, fromBtc: 0, gap: 0, saveBtc: 0, saveEtf: 0, surplus: 0, btcSold: 0, loan: 0, kv: 0, shift: 0, shiftTax: 0, btcShift: 0, cut: 0 };
       row.wealthBefore = (btc + bN) * P + etf + oth;   // Stand am 1.1.
+      if (shiftOn && y > cy) shift(row, y, P);
       var spend = oneOff;   // einmalige Ausgaben auch in der Ansparphase aus den Töpfen
       if (!retired) {
         var n = y === cy ? rest : 12, gE = Math.pow(rY, n / 12), gO = Math.pow(1 + rO, n / 12);
@@ -122,6 +159,7 @@
         etf *= rY; oth *= 1 + rO;
         var pen = BN.rente.year(I, y, retireYear), idxR = I.rentIndex ? defl : 1;
         row.kv = pen.kv; tot.kv += pen.kv;   // Krankenversicherung bis zur Rente kommt zum Bedarf dazu
+        if (left && row.wealthBefore < left[y] * defl) { row.cut = 12 * needBase * defl * cutK; needBase *= 1 - cutK; tot.cut += row.cut; tot.cutYears++; }
         var need = 12 * needBase * defl + (row.loan - lump) + row.kv;
         row.p1 = pen.p1; row.p2 = pen.p2;
         row.inc2 = 0;   // bis 1.2.1: Partner-Einkommen im Ruhestand; jetzt gehen beide gemeinsam in den Ruhestand
@@ -148,7 +186,7 @@
       input: I, rows: rows, startYear: y0, endYear: last.year, retireYear: retireYear,
       wealthRetire: wealthRetire == null ? rows[0].wealth : wealthRetire, wealthRetireReal: wealthRetireReal == null ? rows[0].wealth : wealthRetireReal,
       incomeShare: tot.need > 0 ? tot.income / tot.need : 1,
-      totals: { need: tot.need, income: tot.income, etf: tot.etf, btc: tot.btc, gap: tot.gap, loan: tot.loan, kv: tot.kv, wealthEnd: last.wealth, wealthEndReal: last.wealthReal },
+      totals: { need: tot.need, income: tot.income, etf: tot.etf, btc: tot.btc, gap: tot.gap, loan: tot.loan, kv: tot.kv, shift: tot.shift, shiftTax: tot.shiftTax, cut: tot.cut, cutYears: tot.cutYears, wealthEnd: last.wealth, wealthEndReal: last.wealthReal },
       loan: BN.kredit ? BN.kredit.retire(I, retireYear, last.year) : null, endDefl: last.defl,
       firstGap: firstGap, reachYear: firstGap == null ? last.year : firstGap - 1,
       ok: firstGap == null

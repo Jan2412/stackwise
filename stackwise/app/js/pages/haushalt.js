@@ -21,15 +21,29 @@
     return " Ganz ohne Bitcoin " + (o.ok ? "reicht es auch, dann bleiben am Ende " + F.money(o.totals.wealthEnd) + "." : o.firstGap <= o.retireYear ? "fehlt schon im ersten Ruhestandsjahr Geld." : "reicht es bis " + o.reachYear + ".");
   };
 
+  var shifts = function (I) { return I.btcShift === "retire" || I.btcShift === "step"; };
+  var planText = function (I) {
+    return [shifts(I) ? "Bitcoin höchstens " + F.num(I.btcMax, 0) + "\u00a0%" + (I.btcShift === "step" ? " ab " + (I.btcFrom || BN.model.currentYear() + 1) + " schrittweise" : " ab dem Ruhestand") : "", +I.cutPct > 0 ? "−" + F.num(I.cutPct, 0) + "\u00a0% in knappen Jahren" : ""].filter(Boolean).join(" · ") || "nicht eingerechnet";
+  };
+  // Sätze beim Ergebnis: Was wurde umgeschichtet, wie oft gespart?
+  var measures = function (r, I) {
+    var t = r.totals, a = "", first = r.rows.find(function (x) { return x.cut > 0; }), s = r.rows.filter(function (x) { return x.shift > 0; });
+    if (s.length) a += " Der Plan schichtet " + (s.length > 1 ? "zwischen " + s[0].year + " und " + s[s.length - 1].year : s[0].year) + " insgesamt " + F.money(t.shift) + " aus Bitcoin in ETFs um" + (t.shiftTax >= 0.5 ? ", davon gehen " + F.money(t.shiftTax) + " Steuer ab" : "") + ".";
+    else if (shifts(I) && hasBtc(I)) a += " Umschichten muss der Plan nie, Bitcoin bleibt unter dem Höchstanteil.";
+    if (first) a += " In " + (t.cutYears === 1 ? "einem Jahr (" + first.year + ")" : t.cutYears + " Jahren, zum ersten Mal " + first.year + ",") + " wird es knapp, dann rechnet er mit " + F.num(I.cutPct, 0) + "\u00a0% weniger Ausgaben.";
+    else if (+I.cutPct > 0) a += " Sparen " + (I.partner ? "müsst ihr" : "musst du") + " dabei in keinem Jahr.";
+    return a;
+  };
+
   BN.calcPage({
     id: "haushalt", title: "Haushaltsplan", group: "Rechner", pro: true,
     lead: "Bitcoin, ETF, Renten und Miete in einem Plan: Wer bezahlt im Ruhestand was – und reicht es bis zum Schluss?",
-    help: "<p>Bis zum Ruhestand sparst du in Bitcoin und ETFs – vom laufenden Jahr zählen die Monate, die noch kommen; die Rate dieses Monats steckt schon in deinem Bestand. Bitcoin kaufst du dabei zum Kurs vom 1. Januar des jeweiligen Jahres (im laufenden Jahr zum heutigen Kurs), der ETF-Sparbetrag eines Jahres wird zum Jahresbeginn angelegt. Mit Partner gibt es einen gemeinsamen Beginn, den du als dein Alter angibst: Bis dahin laufen alle Sparraten weiter, ab dann deckt der Plan den Bedarf für euch beide. Die Renten können für jede Person ab einem anderen Alter beginnen. Ab dem Ruhestand deckt der Plan euren Bedarf jedes Jahr in fester Reihenfolge: zuerst Renten und Miete, dann Verkäufe aus ETF und weiteren Anlagen, erst danach Bitcoin (zum Kurs vom 1. Januar). Was dann noch fehlt, ist die <b>Lücke</b>. Das Depot wächst im Ruhestand jeweils übers Jahr, bevor entnommen wird.</p>" +
-      "<p>Laufende Kredite aus dem Gesamtvermögen kommen ab dem Ruhestand zum Bedarf dazu, mit Zinsbindung und Sondertilgungen, bis zur letzten Zahlung. Kreditraten steigen nicht mit der Inflation. Auf Wunsch löst der Plan die Restschuld am 1. Januar des ersten Ruhestandsjahres ab. Vor dem Ruhestand zahlst du die Rate aus deinem laufenden Haushalt.</p><p>Bedarf, Renten und Miete gibst du in heutiger Kaufkraft an; sie steigen mit der Inflation. Mieteinnahmen vor dem Ruhestand fließen in deinen laufenden Haushalt, nicht ins Vermögen. Überschüsse im Ruhestand (Einkünfte größer als Bedarf) fließen ins Depot. Steuern sind stark vereinfacht: ein pauschaler Abzug auf Renten und Miete (Standard 0), ein Satz auf den Gewinnanteil bei ETF-Verkäufen (Standard 26,375 % mit 30 % Teilfreistellung, also 18,46 %; Gewinne vor Planbeginn zählen nicht) und einer für Bitcoin (0 % = in Deutschland nach einem Jahr Haltedauer steuerfrei). Der Plan läuft, bis beide das Planungsalter erreicht haben; Renten laufen bis zum Ende weiter (keine Hinterbliebenen-Regeln).</p><p>Die Krankenversicherung zwischen Ruhestand und Rente trägst du je Person extra ein. Sie kommt bis zum jeweiligen Rentenalter zum Bedarf dazu und steigt mit der Inflation. Ab der Rente gehen die Beiträge von der Rente ab. Trag die Renten deshalb nach Abzügen ein oder stell den Abzug auf Renten ein.</p><p>Die eingetragene Rente gilt für Beiträge bis zum Rentenalter. Beginnt der Ruhestand früher, schätzt der Plan die kleinere Rente: Es zählt, was heute schon erreicht ist, und vom Rest der Anteil der Jahre bis zum Ruhestand. Ist der heutige Stand nicht eingetragen, nimmt der Plan gleichmäßige Beiträge ab 20 an.</p>",
+    help: "<p>Bis zum Ruhestand sparst du in Bitcoin und ETFs – vom laufenden Jahr zählen die Monate, die noch kommen; die Rate dieses Monats steckt schon in deinem Bestand. Bitcoin kaufst du dabei zum Kurs vom 1. Januar des jeweiligen Jahres (im laufenden Jahr zum heutigen Kurs), der ETF-Sparbetrag eines Jahres wird zum Jahresbeginn angelegt. Mit Partner gibt es einen gemeinsamen Beginn, den du als dein Alter angibst: Bis dahin laufen alle Sparraten weiter, ab dann deckt der Plan den Bedarf für euch beide. Die Renten können für jede Person ab einem anderen Alter beginnen. Ab dem Ruhestand deckt der Plan euren Bedarf jedes Jahr in fester Reihenfolge: zuerst Renten und Miete, dann Verkäufe aus ETF und weiteren Anlagen, erst danach Bitcoin (zum Kurs vom 1. Januar). Was dann noch fehlt, ist die <b>Lücke</b>. Das Depot wächst im Ruhestand jeweils übers Jahr, bevor entnommen wird.</p><p>Unter „Umschichten und sparen“ kannst du den Bitcoin-Anteil begrenzen. Was am 1. Januar darüber liegt, verkauft der Plan, zieht die Steuer ab und legt den Rest in ETFs an. Dort kannst du auch einstellen, um wie viel Prozent deine Ausgaben in knappen Jahren sinken.</p>" +
+      "<p>Laufende Kredite aus dem Gesamtvermögen kommen ab dem Ruhestand zum Bedarf dazu, mit Zinsbindung und Sondertilgungen, bis zur letzten Zahlung. Kreditraten steigen nicht mit der Inflation. Auf Wunsch löst der Plan die Restschuld am 1. Januar des ersten Ruhestandsjahres ab. Vor dem Ruhestand zahlst du die Rate aus deinem laufenden Haushalt.</p><p>Bedarf, Renten und Miete gibst du in heutiger Kaufkraft an; sie steigen mit der Inflation. Mieteinnahmen vor dem Ruhestand fließen in deinen laufenden Haushalt, nicht ins Vermögen. Überschüsse im Ruhestand (Einkünfte größer als Bedarf) fließen ins Depot. Steuern sind stark vereinfacht: ein pauschaler Abzug auf Renten und Miete (Standard 0), ein Satz auf den Gewinnanteil bei ETF-Verkäufen (Standard 26,375 % mit 30 % Teilfreistellung, also 18,46 %; Gewinne vor Planbeginn zählen nicht) und einer für Bitcoin (0 % = in Deutschland nach einem Jahr Haltedauer steuerfrei). Steht der Rentenbeginn schon fest, trägst du den Monat ein, im ersten Jahr zählen dann nur die Monate ab dort. Statt mit der Inflation können die Renten auch um einen eigenen Satz steigen. Der Plan läuft, bis beide das Planungsalter erreicht haben; Renten laufen bis zum Ende weiter (keine Hinterbliebenen-Regeln).</p><p>Die Krankenversicherung zwischen Ruhestand und Rente trägst du je Person extra ein. Sie kommt bis zum jeweiligen Rentenalter zum Bedarf dazu und steigt mit der Inflation. Ab der Rente gehen die Beiträge von der Rente ab. Trag die Renten deshalb nach Abzügen ein oder stell den Abzug auf Renten ein.</p><p>Die eingetragene Rente gilt für Beiträge bis zum Rentenalter. Beginnt der Ruhestand früher, schätzt der Plan die kleinere Rente: Es zählt, was heute schon erreicht ist, und vom Rest der Anteil der Jahre bis zum Ruhestand. Ist der heutige Stand nicht eingetragen, nimmt der Plan gleichmäßige Beiträge ab 20 an.</p>",
     calc: C,
     holds: BN.planhalt.view,
     // Beim Einschalten ist der Partner zunächst so alt wie du, alles andere trägst du ein
-    onInput: function (I, id) { if (id === "partner" && I.partner && I.partnerBirthYear == null) { I.partnerBirthYear = I.birthYear; I.partnerAge = I.age; } return I; },
+    onInput: function (I, id) { if (id === "btcShift" && I.btcShift === "step" && !(I.btcFrom > BN.model.currentYear())) I.btcFrom = BN.model.currentYear() + 1; if (id === "partner" && I.partner && I.partnerBirthYear == null) { I.partnerBirthYear = I.birthYear; I.partnerAge = I.age; } return I; },
     // Der eigene Bestand umfasst alle Wallets, solange keine dem Partner zugeordnet ist
     hint: function (I, v) {
       if (!I.partner || !(I.partnerBtc > 0) || v.partnerBtc != null || !(v.btc > 0) || !BN.holding.same("btc", I.btc, v.btc) || BN.ledger.store.wallets().length < 2) return null;
@@ -45,8 +59,8 @@
     sentence: function (I) {
       var J = joint(I), s = ["Ich bin Jahrgang ", { f: "birthYear" }, " (" + I.age + " Jahre), habe ", { f: "btc" }, " und ", { f: "etf" }, " in ETFs. Ich spare ", { f: "btcSave" }, " in Bitcoin und ", { f: "etfSave" }, " in ETFs. "].concat(I.partner ?
         ["Wir gehen gemeinsam in den Ruhestand, wenn ich ", { f: "retireAge" }, " bin (" + J.year + ", mein Partner ist dann " + J.age2 + "), und brauchen dann "] :
-        ["Mit ", { f: "retireAge" }, " gehe ich in den Ruhestand und brauche dann "], [{ f: "need" }, " (heutige Kaufkraft). Ab ", { f: "pensionAge1" }, " bekomme ich ", { f: "pension1" }, " Rente"], +I.rent > 0 ? [", dazu ", { f: "rent" }, " Mieteinnahmen."] : ["."]);
-      if (I.partner) s = s.concat([" Mein Partner ist Jahrgang ", { f: "partnerBirthYear" }, " (" + I.partnerAge + " Jahre), hat ", { f: "partnerBtc" }, ", spart ", { f: "partnerBtcSave" }, " in Bitcoin und bekommt ab ", { f: "pensionAge2" }, " ", { f: "pension2" }, " Rente."]);
+        ["Mit ", { f: "retireAge" }, " gehe ich in den Ruhestand und brauche dann "], [{ f: "need" }, " (heutige Kaufkraft). Ab ", BN.pensionFrom(I, false), " bekomme ich ", { f: "pension1" }, " Rente"], +I.rent > 0 ? [", dazu ", { f: "rent" }, " Mieteinnahmen."] : ["."]);
+      if (I.partner) s = s.concat([" Mein Partner ist Jahrgang ", { f: "partnerBirthYear" }, " (" + I.partnerAge + " Jahre), hat ", { f: "partnerBtc" }, ", spart ", { f: "partnerBtcSave" }, " in Bitcoin und bekommt ab ", BN.pensionFrom(I, true), " ", { f: "pension2" }, " Rente."]);
       return s.concat([" Rechne bis Alter ", { f: "planAge" }, "."]);
     },
     fields: function (I) {
@@ -71,23 +85,29 @@
           { id: "otherReturn", label: "Rendite weitere Anlagen", type: "pct", dec: 1, min: -10, max: 20 },
           { id: "saveIncrease", label: "Sparraten steigen jährlich um", type: "pct", dec: 1, min: 0, max: 20 }
         ] },
-        { label: "Renten und Miete", inSimple: true, open: false, sub: function (I) { return F.money(I.pension1) + " ab " + I.pensionAge1 + (I.rent ? " · Miete " + F.money(I.rent) : ""); }, items: [
+        { label: "Renten und Miete", inSimple: true, open: false, sub: function (I) { return F.money(I.pension1) + " ab " + (BN.rente.startText(I) || I.pensionAge1) + (I.rent ? " · Miete " + F.money(I.rent) : ""); }, items: [
           { id: "pension1", label: "Deine Rente pro Monat (heutige Kaufkraft)", type: "money", suffix: mon(), min: 0, help: BN.PENSION_HELP },
-          BN.pensionHave(false),
-          { id: "pensionAge1", suffix: "", label: "Rente ab Alter", type: "num", min: 50, max: 80 },
+          BN.pensionHave(false)].concat(BN.pensionStart(false), [
           { id: "rent", mine: true, label: "Mieteinnahmen netto pro Monat", type: "money", suffix: mon(), min: 0 },
-          BN.pensionCut(),
-          { id: "pensionIndex", label: "Renten steigen mit der Inflation", type: "check" },
+          BN.pensionCut()], BN.pensionIndex(), [
           { id: "rentIndex", label: "Miete steigt mit der Inflation", type: "check" }
-        ] },
-        { label: "Partner", inSimple: true, open: !!I.partner, sub: function (I) { return I.partner ? I.partnerAge + " Jahre · " + F.num(I.partnerBtc || 0, 4) + " BTC · Rente " + F.money(I.pension2) + " ab " + I.pensionAge2 : "ohne"; }, items: [
+        ]) },
+        { label: "Partner", inSimple: true, open: !!I.partner, sub: function (I) { return I.partner ? I.partnerAge + " Jahre · " + F.num(I.partnerBtc || 0, 4) + " BTC · Rente " + F.money(I.pension2) + " ab " + (BN.rente.startText(I, true) || I.pensionAge2) : "ohne"; }, items: [
           { id: "partner", label: "Mit Partner planen", type: "check" },
           { id: "partnerBirthYear", label: "Geburtsjahr Partner", type: "year", min: cy - 100, max: cy - 18, note: "Wird " + cy + " " + I.partnerAge + ".", show: function (I) { return I.partner; } },
           { id: "pension2", label: "Rente Partner pro Monat (heutige Kaufkraft)", type: "money", suffix: mon(), min: 0, show: function (I) { return I.partner; } },
-          BN.pensionHave(true),
-          { id: "pensionAge2", suffix: "", label: "Rente Partner ab Alter", type: "num", min: 50, max: 80, show: function (I) { return I.partner; } },
+          BN.pensionHave(true)].concat(BN.pensionStart(true), [
           { id: "partnerBtc", mine: true, label: "Bitcoin Partner heute", type: "btc", dec: 4, min: 0, max: 10000, show: function (I) { return I.partner; } },
           { id: "partnerBtcSave", label: "Sparrate Bitcoin Partner pro Monat", type: "money", suffix: mon(), min: 0, show: function (I) { return I.partner; }, help: "Läuft bis zum gemeinsamen Ruhestand." }
+        ]) },
+        { label: "Umschichten und sparen", inSimple: true, open: false, sub: planText, items: [
+          { id: "btcShift", label: "Bitcoin-Anteil begrenzen", type: "seg", options: [{ v: "off", l: "Nein" }, { v: "retire", l: "Ab dem Ruhestand" }, { v: "step", l: "Schrittweise bis dahin" }],
+            note: function (I) { return I.btcShift === "retire" ? "Bis " + joint(I).year + " bleibt alles in Bitcoin. Dann verkauft der Plan an jedem 1. Januar, was über dem Höchstanteil liegt, und legt es in ETFs an." : I.btcShift === "step" ? "Der erlaubte Anteil sinkt jedes Jahr ein Stück, bis er " + joint(I).year + " beim Höchstanteil ist. Was darüber liegt, geht am 1. Januar in ETFs." : "Verkauft wird Bitcoin erst, wenn ETF und weitere Anlagen aufgebraucht sind."; },
+            help: "Ist fast das ganze Vermögen in Bitcoin, hängt der Ruhestand an einem einzigen Kurs. Mit einem Höchstanteil verkauft der Plan nach guten Jahren einen Teil und legt ihn in ETFs an. Steigt Bitcoin stark weiter, bleibt am Ende weniger übrig. Zurückgekauft wird nicht." },
+          { id: "btcMax", label: "Höchstanteil Bitcoin am Vermögen", type: "pct", dec: 0, min: 0, max: 100, show: shifts, note: "Welcher Anteil am besten trägt, zeigt der Vergleich unter dem Plan." },
+          { id: "btcFrom", label: "Beginn", type: "year", min: cy + 1, max: cy + 60, show: function (I) { return I.btcShift === "step"; }, note: "Erstes Jahr, in dem umgeschichtet wird." },
+          { id: "cutPct", label: "In knappen Jahren weniger ausgeben", type: "pct", dec: 0, min: 0, max: 60, note: +I.cutPct > 0 ? "Aus " + F.money(I.need) + " werden dann " + F.money(I.need * (1 - I.cutPct / 100)) + " im Monat." : "0 % heißt: Die Ausgaben bleiben immer gleich.",
+            help: "Knapp ist ein Jahr, wenn das Vermögen am 1. Januar für alles, was nach Renten und Miete bis zum Planende noch zu zahlen ist, nur mit mehr als 2 % Rendite über der Inflation reichen würde. Dann senkt der Plan den Bedarf in diesem Jahr um den Prozentsatz. Kreditraten und Krankenversicherung bleiben gleich. Erholt sich das Vermögen, gilt wieder der volle Bedarf." }
         ] },
         BN.kvFields("Ruhestand"),
         BN.loanFields("Ruhestand"),
@@ -104,12 +124,12 @@
     hero: function (r, I) {
       var W = we(I), t, last = r.rows[r.rows.length - 1];
       if (r.ok) {
-        t = W + " Geld deckt den Bedarf bis Alter " + I.planAge + (I.partner ? " (beide)" : "") + ". " + incTxt(I) + " tragen " + F.pct(r.incomeShare, 0) + " davon, am Ende bleiben " + F.money(r.totals.wealthEnd) + " (heutige Kaufkraft " + F.money(r.totals.wealthEndReal) + ")." + bonus(I) + BN.pensionCutText(I, r.retireYear);
+        t = W + " Geld deckt den Bedarf bis Alter " + I.planAge + (I.partner ? " (beide)" : "") + ". " + incTxt(I) + " tragen " + F.pct(r.incomeShare, 0) + " davon, am Ende bleiben " + F.money(r.totals.wealthEnd) + " (heutige Kaufkraft " + F.money(r.totals.wealthEndReal) + ")." + measures(r, I) + bonus(I) + BN.pensionCutText(I, r.retireYear);
         return { value: "Alter " + I.planAge, label: W + " Geld reicht bis zum Planungsalter", tone: "good", text: t };
       }
       var gapRow = r.rows.find(function (x) { return x.year === r.firstGap; });
       var before = r.firstGap <= r.retireYear;
-      t = "Ab " + r.firstGap + " (Alter " + gapRow.age + ") reichen " + incTxt(I, ", ") + " und Ersparnisse nicht mehr. Bis " + last.year + " fehlen insgesamt " + F.money(r.totals.gap) + ". Mehr sparen, später in den Ruhestand gehen oder den Bedarf senken hilft – der Stress-Test zeigt, was am meisten bringt." + bonus(I) + BN.pensionCutText(I, r.retireYear);
+      t = "Ab " + r.firstGap + " (Alter " + gapRow.age + ") reichen " + incTxt(I, ", ") + " und Ersparnisse nicht mehr. Bis " + last.year + " fehlen insgesamt " + F.money(r.totals.gap) + ". Mehr sparen, später in den Ruhestand gehen oder den Bedarf senken hilft – der Stress-Test zeigt, was am meisten bringt." + measures(r, I) + bonus(I) + BN.pensionCutText(I, r.retireYear);
       var share = (r.firstGap - r.retireYear) / Math.max(1, r.endYear - r.retireYear + 1);
       return { value: before ? "–" : String(r.reachYear), label: before ? "Schon im ersten Ruhestandsjahr fehlt Geld" : W + " Geld reicht bis " + r.reachYear + " (Alter " + (gapRow.age - 1) + ")", tone: share >= 0.8 ? "warn" : "bad", text: t };
     },
@@ -183,7 +203,7 @@
       ];
     },
     rowClass: function (x) { return x.gap > 0 ? "c-bad" : ""; },
-    keep: ["btcValue", "etfValue", "need", "gap", "wealthReturn", "fromBtc", "fromEtf", "p1", "p2", "btcReturn"],
+    keep: ["btcValue", "etfValue", "need", "gap", "shift", "cut", "wealthReturn", "fromBtc", "fromEtf", "p1", "p2", "btcReturn"],
     columns: function (r, I) {
       var parts = function (x) { return [[x.btcValue, null], [x.etfValue - x.othValue, +I.etfReturn || 0], [x.othValue, +I.otherReturn || 0]]; }; parts.note = "Bitcoin, ETF und weitere Anlagen zusammen";
       return [
@@ -201,6 +221,8 @@
         { id: "rent", label: "Miete", fmt: function (x) { return F.money(x.rent); }, def: false },
         { id: "fromEtf", label: "aus ETF/Anlagen", short: "aus Anlagen", fmt: function (x) { return F.money(x.fromEtf); } },
         { id: "fromBtc", label: "aus Bitcoin", fmt: function (x) { return F.money(x.fromBtc); } },
+        { id: "shift", label: "in ETF umgeschichtet", short: "umgeschichtet", fmt: function (x) { return x.shift > 0 ? F.money(x.shift) : "–"; }, def: r.totals.shift > 0, added: r.totals.shift > 0 },
+        { id: "cut", label: "weniger ausgegeben", short: "gespart", fmt: function (x) { return x.cut > 0 ? F.money(x.cut) : "–"; }, def: r.totals.cut > 0, added: r.totals.cut > 0 },
         { id: "gap", label: "Lücke", fmt: function (x) { return x.gap > 0 ? F.money(x.gap) : "–"; } },
         { id: "saveBtc", label: "Sparrate BTC", fmt: function (x) { return F.money(x.saveBtc); }, def: false },
         { id: "saveEtf", label: "Sparrate ETF pro Monat", short: "Sparrate ETF", fmt: function (x) { return F.money(x.saveEtf); }, def: false },
@@ -211,6 +233,8 @@
         { id: "wealthReal", label: "Vermögen (heutige Kaufkraft)", short: "Vermögen real", fmt: function (x) { return F.money(x.wealthReal); }, def: false }
       ];
     },
+    // Welcher Höchstanteil trägt am besten? Vergleich mit dem strengen Zufallstest
+    extra: function (r, I, set) { return BN.umschichten.view(I, set); },
     whatif: [
       { id: "nobtc", label: function () { return "Ganz ohne Bitcoin"; }, show: hasBtc, apply: noBtc },
       { id: "floor", show: function (I) { return I.model !== "own"; }, label: function () { return "Kurs nur entlang des unteren Bands"; }, apply: function (I) { return Object.assign({}, I, { model: "floor", fromToday: false }); } },
@@ -231,6 +255,8 @@
       value: function (r) { return r.rows.map(function (x) { return x.wealth; }); },
       mcLabel: "der Verläufe ohne Lücke bis zum Planungsalter",
       levers: [
+        { label: "Ab dem Ruhestand höchstens 50 % Bitcoin", show: function (I) { return hasBtc(I) && !shifts(I); }, apply: function (I) { return Object.assign({}, I, { btcShift: "retire", btcMax: 50 }); } },
+        { label: "In knappen Jahren −20 % ausgeben", show: function (I) { return !(+I.cutPct > 0); }, apply: function (I) { return Object.assign({}, I, { cutPct: 20 }); } },
         { label: "Bedarf −10 %", apply: function (I) { return Object.assign({}, I, { need: Math.round(I.need * 0.9) }); } },
         { label: "Bedarf −20 %", apply: function (I) { return Object.assign({}, I, { need: Math.round(I.need * 0.8) }); } },
         { label: "2 Jahre später in Ruhestand", apply: function (I) { return Object.assign({}, I, { retireAge: I.retireAge + 2 }); } }

@@ -100,7 +100,7 @@
       out.lots.forEach(function (l) {
         if (+l.d.slice(0, 4) > y) return;
         var v = ps * l.n * (+l.d.slice(0, 4) === y ? (13 - +l.d.slice(5, 7)) / 12 : 1);
-        Y.vp += v; if (y < cy) l.vp += v;   // die des laufenden Jahres ist noch nicht angesetzt
+        Y.vp += v; if (y < cy) l.vp += v; else l.vpNext = v;   // die des laufenden Jahres ist noch nicht angesetzt
         if (v > 0 && (l.est || pr.est)) Y.est = true;
       });
     }
@@ -150,5 +150,30 @@
     return { proceeds: proceeds, gain: after.now.gain - before.now.gain, taxable: after.now.taxable - before.now.taxable, noCost: after.now.noCost - before.now.noCost, est: after.now.est, tax: T(after) - T(before), taxNow: after.now.tax - before.now.tax, taxNext: after.next.tax - before.next.tax, before: before, after: after };
   }
 
-  BN.etfTax = { BASE: BASE, FUNDS: FUNDS, CHURCH: CHURCH, fundOf: fundOf, rate: rate, allowance: allowance, dueDate: dueDate, perShare: perShare, yearPrices: yearPrices, position: position, compute: compute, sale: sale };
+  /* Pauschbetrag ausnutzen: Wie viele Stück eines ETF kannst du verkaufen und gleich wieder kaufen, ohne Steuer zu zahlen? Der neue Kaufpreis ist höher,
+     der realisierte Gewinn kostet später also nichts mehr. C = Ergebnis von compute. next = im Januar statt heute: Dann zählen der Pauschbetrag
+     des Folgejahres nach der Vorabpauschale und Käufe samt deren Anrechnung, der Kurs bleibt der heutige.
+     Ein früherer Verlust wird vor dem Pauschbetrag verrechnet, der Gewinn darf deshalb um ihn größer sein.
+     → { left, carry, room, list: [{ p, units, price, proceeds, gain, taxable, all (ganzer Bestand), saves (Steuer, die später wegfällt), est }], unknown: [Posten ohne Kaufpreis] } */
+  function refill(C, next) {
+    var r = next ? C.next : C.now, out = { year: r.year, left: r.left, carry: r.carryOut, room: r.left + r.carryOut, list: [], unknown: [] };
+    C.positions.forEach(function (p) {
+      if (!p.ok || !(p.units > 0) || !(p.value > 0)) return;
+      var pr = p.value / p.units, k = 1 - p.free, n = 0, gain = 0, est = !!r.est, stop = false;
+      var lots = p.lots.slice().sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; }).map(function (l) { return { n: l.n, g: l.c == null ? null : pr - (l.c + l.vp + (next ? l.vpNext || 0 : 0)) / l.n, est: l.est }; });
+      var gainOf = function (u) { return lots.reduce(function (a, l) { var q = Math.min(l.n, u); u -= q; return a + q * l.g; }, 0); };
+      lots.forEach(function (l) {   // älteste zuerst, wie bei der Bank
+        if (stop) return; if (l.g == null) { stop = true; if (!(n > 0)) out.unknown.push(p); return; }
+        var free = out.room - gain * k, q = l.g > 0 ? Math.min(l.n, free / (l.g * k)) : l.n;
+        n += q; gain += q * l.g; if (l.est && q > 0) est = true; if (q < l.n - 1e-9) stop = true;
+      });
+      var all = n > p.units - 1e-6; if (!all) { n = n >= 1 ? Math.floor(n + 1e-9) : 0; gain = gainOf(n); }   // an der Börse gibt es nur ganze Stücke
+      if (!(gain * k > 1)) return;
+      out.list.push({ p: p, units: n, price: pr, proceeds: n * pr, gain: gain, taxable: gain * k, all: all, saves: Math.max(0, gain * k - out.carry) * C.rate, est: est });
+    });
+    out.list.sort(function (a, b) { return a.all - b.all || a.proceeds - b.proceeds; });   // oben: nutzt den Betrag ganz aus und bewegt am wenigsten Geld
+    return out;
+  }
+
+  BN.etfTax = { refill: refill, BASE: BASE, FUNDS: FUNDS, CHURCH: CHURCH, fundOf: fundOf, rate: rate, allowance: allowance, dueDate: dueDate, perShare: perShare, yearPrices: yearPrices, position: position, compute: compute, sale: sale };
 })(typeof window !== "undefined" ? window : globalThis);

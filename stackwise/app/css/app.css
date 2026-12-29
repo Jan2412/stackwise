@@ -86,7 +86,7 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:va
 .hero.t-good{background:light-dark(#e6f6ea,#10291a)}.hero.t-good .hv{color:var(--good)}
 .hero.t-warn{background:light-dark(#fff5d6,#2c2508)}.hero.t-warn .hv{color:var(--warn)}
 .hero.t-bad{background:light-dark(#fde8ef,#32121f)}.hero.t-bad .hv{color:var(--bad)}
-.sh-in{max-width:150px;margin-left:auto}.sh-in select{width:100%}.sh-tax .chk{justify-content:flex-end;margin:6px 0;white-space:normal}
+.sh-in{max-width:150px;margin-left:auto}.sh-in select{width:100%}.sh-in.sh-mon{max-width:200px}.sh-mon input{width:100%;box-sizing:border-box;min-width:0}.sh-tax .chk{justify-content:flex-end;margin:6px 0;white-space:normal}
 /* Gemeinsame Annahmen am Handy: Name über der Eingabe, beides über die volle Breite */
 @media(max-width:600px){#gemeinsam table.data,#gemeinsam table.data tbody,#gemeinsam table.data tr,#gemeinsam table.data td{display:block;width:auto;max-width:none;min-width:0;text-align:left}#gemeinsam table.data tr{padding:8px 0;border-bottom:1px solid var(--line)}#gemeinsam table.data td{border:0;padding:3px 0;white-space:normal}#gemeinsam table.data td:first-child{color:var(--mut)}#gemeinsam .sh-in{max-width:none}#gemeinsam .sh-tax .chk{justify-content:flex-start}}
 .note{background:var(--bg2);border-left:4px solid var(--btc);padding:10px 14px;border-radius:6px;font-size:15px}

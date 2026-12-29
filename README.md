@@ -11,7 +11,7 @@ Stackwise rechnet durch, wie weit dein Bitcoin trägt: beim Ansparen, beim Entne
 - **FIRE-Rechner:** benötigte Sparrate für einen Ruhestand zum Wunschtermin oder frühester möglicher Ausstieg, auf Wunsch mit gesetzlichen Renten, Krankenversicherung bis zur Rente, ETF-Depot und Mieteinnahmen; noch laufende Kredite zählen mit
 - **Buy. Borrow. Die.:** von Krediten gegen Bitcoin leben, mit LTV-Verlauf, Margin-Call- und Liquidationskurs
 - **Entnahmeplan:** wie lange der Bestand reicht, mit vereinfachter Steuer für DE, AT, CH und USA
-- **Haushaltsplan:** Bitcoin, ETF, Rente, Miete und Partner in einem Plan; Depot, ETF-Sparrate, Miete und noch laufende Kredite kommen aus dem Gesamtvermögen; „Hält der Plan?“ zeigt ihn mit allen Kursmodellen, festen Bitcoin-Renditen und ohne Bitcoin nebeneinander
+- **Haushaltsplan:** Bitcoin, ETF, Rente, Miete und Partner in einem Plan; Depot, ETF-Sparrate, Miete und noch laufende Kredite kommen aus dem Gesamtvermögen; „Hält der Plan?“ zeigt ihn mit allen Kursmodellen, festen Bitcoin-Renditen und ohne Bitcoin nebeneinander; auf Wunsch mit Höchstanteil für Bitcoin, der ab dem Ruhestand oder schrittweise in ETFs umgeschichtet wird, und weniger Ausgaben in knappen Jahren
 - **Sparplan nach Bewertung:** Rückblick seit 2013, ob es sich gelohnt hätte, unter dem Fair Value mehr und darüber weniger zu kaufen
 - **Passenden Rechner finden:** führt mit wenigen Fragen zum passenden Rechner
 
@@ -22,7 +22,7 @@ Kursmodell, Inflation, ETF-Rendite, Steuern, Geburtsjahr, Planungsalter und Beda
 - **Mein Plan:** monatliche Aufteilung auf Töpfe mit Budget, Zielen, Aufgaben und Notizen, dazu für jeden Monat der Vergleich mit den tatsächlichen Einzahlungen
 - **Bitcoin-Käufe:** Buchungsliste mit Wallets, Umbuchungen, Kontostand-Abgleich und Herkunftsnachweis. CSV-Import für Bitvavo, Bitpanda, Kraken, Coinbase, Relai, Pocket, CoinTracking, Blockpit und Koinly.
 - **Steuerplaner:** FIFO je Wallet, Haltefrist, Freigrenze, Verlustrücktrag und Verlustvortrag über die Jahre, Erträge aus Staking/Zinsen/Mining (256-€-Freigrenze), Steuerjahr, Verkauf durchspielen und Steuer-Anhang als CSV
-- **ETF-Steuer:** Vorabpauschale, Teilfreistellung, Ausschüttungen und Sparerpauschbetrag (auch gemeinsam), Steuer je Jahr und Verkauf durchspielen
+- **ETF-Steuer:** Vorabpauschale, Teilfreistellung, Ausschüttungen und Sparerpauschbetrag (auch gemeinsam), Steuer je Jahr, Verkauf durchspielen und Pauschbetrag durch Verkaufen und Neukaufen ausnutzen
 - **Notfallordner:** Kontakte, Dokumente, Verträge und wo Konten, Depots und Wallets zu finden sind, verschlüsselt gespeichert, als PDF für Angehörige; ohne Seed-Wörter, Passwörter und PINs
 - **Soll-Ist-Vergleich:** vergleicht deinen gespeicherten Plan (DCA, FIRE, Haushalt, Entnahme, Buy-Borrow-Die) mit dem tatsächlichen Bestand und zeigt, was die Abweichung für dein Ziel bedeutet
 

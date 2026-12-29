@@ -211,7 +211,8 @@
       pension1: { type: "money", min: 0, unit: "heutige Kaufkraft, bei Beiträgen bis zum Rentenalter" }, pensionAge1: { type: "num", min: 50, max: 80 }, kv1: { type: "money", min: 0, unit: "vom Ruhestand bis zum Rentenalter, kommt zum Bedarf dazu" },
       partner: { type: "check", text: "ja" }, partnerBirthYear: { type: "year", min: cy - 100, max: cy - 18 },
       pension2: { type: "money", min: 0, unit: "heutige Kaufkraft, bei Beiträgen bis zum Rentenalter" }, pensionAge2: { type: "num", min: 50, max: 80 }, kv2: { type: "money", min: 0, unit: "vom Ruhestand bis zum Rentenalter, kommt zum Bedarf dazu" },
-      taxIncome: { type: "pct", dec: 1, min: 0, max: 60, unit: "0 %, wenn die Renten schon nach Abzügen eingetragen sind" }, pensionIndex: { type: "check", text: "ja" },
+      taxIncome: { type: "pct", dec: 1, min: 0, max: 60, unit: "0 %, wenn die Renten schon nach Abzügen eingetragen sind" }, pensionIndex: { type: "check", text: "ja" }, pensionRise: { type: "pct", dec: 1, min: 0, max: 10, unit: "0 % = die Renten bleiben gleich hoch" },
+      pensionStart1: { type: "month", unit: v.pensionStart1 ? "ab diesem Monat" : "leer = nach Rentenalter" }, pensionStart2: { type: "month", unit: v.pensionStart2 ? "ab diesem Monat" : "leer = nach Rentenalter" },
       pensionHave1: { type: "money", min: 0, unit: +v.pensionHave1 > 0 ? "Rente ohne weitere Beiträge" : "0 = der Plan schätzt den Betrag" }, pensionHave2: { type: "money", min: 0, unit: +v.pensionHave2 > 0 ? "Rente ohne weitere Beiträge" : "0 = der Plan schätzt den Betrag" }, pensionCut: { type: "check", text: "ja", unit: "weil ab dem Ruhestand keine Beiträge mehr fließen" }
     };
     var name = function (id) { return id === "vermoegen" ? "Ausblick im Gesamtvermögen" : (pages[id] || {}).title || id; };
@@ -226,7 +227,7 @@
       if (d.type === "select" && !has) return null;   // erst einen der Werte wählen
       c = BN.ui.input(Object.assign({ id: "shared-" + k, label: SH.FIELDS[k].label }, d), I, function (id, x) { put(k, x); });
       if (!has) { c.querySelector("input").value = ""; c.querySelector("input").placeholder = "–"; }
-      return h("div", { class: d.type === "check" ? "sh-tax" : "sh-in" }, [c]);
+      return h("div", { class: d.type === "check" ? "sh-tax" : d.type === "month" ? "sh-in sh-mon" : "sh-in" }, [c]);
     };
     // Die Rechner hatten verschiedene Werte: einen für alle wählen
     var pick = function (k) {
@@ -235,7 +236,7 @@
       }));
     };
     var dev = SH.others(), open = SH.get().open || {};
-    var rows = Object.keys(SH.FIELDS).filter(function (k) { return k === "hold" ? v.taxCountry === "DE" : (["partnerBirthYear", "pension2", "pensionAge2", "kv2", "pensionHave2"].indexOf(k) < 0 || v.partner) && (k.indexOf("pensionHave") < 0 || v.pensionCut); }).map(function (k) {
+    var rows = Object.keys(SH.FIELDS).filter(function (k) { return k === "hold" ? v.taxCountry === "DE" : (["partnerBirthYear", "pension2", "pensionAge2", "pensionStart2", "kv2", "pensionHave2"].indexOf(k) < 0 || v.partner) && (k !== "pensionRise" || v.pensionIndex === false) && (k.indexOf("pensionHave") < 0 || v.pensionCut); }).map(function (k) {
       var has = k in v, d = EDIT[k], unit = d && d.unit || "";
       return h("tr", {}, [h("td", {}, [SH.FIELDS[k].label]), h("td", {}, (d ? [edit(k)] : has ? [SH.show(k, v[k])] : []).concat(
         has ? h("small", { class: "mut" }, [(k === "etfTax" ? "abgezogen werden " + SH.show(k, v[k]) + " vom Gewinn" : d ? unit : "") + (SH.isStd(k) ? " (Standard)" : "")]) : open[k] ? pick(k) : h("small", { class: "mut" }, [k.indexOf("pensionHave") === 0 ? "nicht eingetragen, der Plan schätzt den Betrag" : "noch nicht eingetragen" + (SH.RENTE.indexOf(k) < 0 ? ", die Rechner nehmen Beispielwerte" : "")])))]);

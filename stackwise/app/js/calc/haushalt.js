@@ -1,5 +1,5 @@
 /* Haushaltsplan – reine Rechenlogik (ohne DOM).
-   Ansparphase bis zum Ruhestand, danach deckt jedes Jahr (Renten und Krankenversicherung: core/rente.js): Renten + Miete → ETF/Anlagen → Bitcoin → Lücke.
+   Ansparphase bis zum Ruhestand, danach deckt jedes Jahr (Renten und Krankenversicherung: core/rente.js): Renten + Miete + Nebenverdienst → ETF/Anlagen → Bitcoin → Lücke.
    Mit Partner gibt es einen gemeinsamen Ruhestandsbeginn, angegeben als Alter der ersten Person (retireAge). Bis dahin laufen alle Sparraten. */
 (function (root) {
   var BN = root.BN = root.BN || {}; BN.calc = BN.calc || {};
@@ -8,6 +8,7 @@
     age: 45, birthYear: null, btc: 0.03, btcSave: 50, btcBasis: 0,
     etf: 120000, etfSave: 300, etfReturn: 5, other: 0, otherReturn: 2, saveIncrease: 0,
     rent: 650, rentIndex: true,
+    sideJob: 0, sideYears: 5,   // Nebenverdienst: netto im Monat (heutige Kaufkraft) in den ersten sideYears Jahren des Ruhestands
     pension1: 1400, pensionAge1: 67, pensionIndex: true, pensionRise: 0, pensionStart1: null, pensionStart2: null,   // Steigerung ohne Inflationsausgleich in %, Beginn „JJJJ-MM“
     partner: false, partnerAge: null, partnerBirthYear: null, partnerBtc: 0, partnerBtcSave: 0, pension2: 0, pensionAge2: 67, kv1: 0, kv2: 0,
     pensionHave1: 0, pensionHave2: 0, pensionCut: false,   // Renten bei frühem Ruhestand kürzen (core/rente.js); ohne geöffneten Plan setzt die Seite den gemeinsamen Wert ein
@@ -107,6 +108,8 @@
       });
       tot.shift += row.shift; tot.shiftTax += row.shiftTax;
     }
+    // Nebenverdienst im Jahr y, in heutiger Kaufkraft
+    function side(y) { return y < retireYear + (+I.sideYears || 0) ? 12 * Math.max(0, +I.sideJob || 0) : 0; }
     var hasLoan = !!BN.kredit && BN.kredit.active(I);
     /* Knappe Jahre: Das Vermögen am 1.1. reicht nicht für alles, was bis Planende nach Renten und Miete noch zu zahlen ist, wenn es nur mit der
        Inflation und TIGHT % im Jahr darüber wächst. left[y] = dafür nötiges Vermögen in heutiger Kaufkraft. */
@@ -117,7 +120,7 @@
         var dz = Math.pow(inf, z - cy), pz = BN.rente.year(I, z, retireYear), nz = I.need, xz = 0;
         for (k = 0; k < EL; k++) { if (ev[k].type === "bedarf" && z >= ev[k].year) nz = +ev[k].amount; else if (ev[k].type === "ausgabe" && z === +ev[k].year) xz += +ev[k].amount; }
         var lz = hasLoan ? BN.kredit.due(I, z, retireYear, endYear) : 0;
-        left[z] = left[z + 1] / (1 + TIGHT / 100) + Math.max(0, 12 * nz + (lz + pz.kv - pz.p1 - pz.p2 - 12 * I.rent * (I.rentIndex ? dz : 1) * (1 - tI)) / dz) + xz / dz;
+        left[z] = left[z + 1] / (1 + TIGHT / 100) + Math.max(0, 12 * nz + (lz + pz.kv - pz.p1 - pz.p2 - 12 * I.rent * (I.rentIndex ? dz : 1) * (1 - tI)) / dz - side(z)) + xz / dz;
       }
     }
     // Vom laufenden Jahr zählen nur die restlichen Monate, bei Sparraten und Rendite.
@@ -137,7 +140,7 @@
         else if (e.type === "bedarf" && y >= e.year) needBase = +e.amount;
       }
       if (inflow > 0) { etf += inflow; etfBas += inflow; }
-      var row = { year: y, age: a1, age2: partner ? a2 : null, price: P, retired: retired, need: 0, p1: 0, p2: 0, inc2: 0, rent: 0, fromEtf: 0, fromBtc: 0, gap: 0, saveBtc: 0, saveEtf: 0, surplus: 0, btcSold: 0, loan: 0, kv: 0, shift: 0, shiftTax: 0, btcShift: 0, cut: 0 };
+      var row = { year: y, age: a1, age2: partner ? a2 : null, price: P, retired: retired, need: 0, p1: 0, p2: 0, inc2: 0, rent: 0, side: 0, fromEtf: 0, fromBtc: 0, gap: 0, saveBtc: 0, saveEtf: 0, surplus: 0, btcSold: 0, loan: 0, kv: 0, shift: 0, shiftTax: 0, btcShift: 0, cut: 0 };
       row.wealthBefore = (btc + bN) * P + etf + oth;   // Stand am 1.1.
       if (shiftOn && y > cy) shift(row, y, P);
       var spend = oneOff;   // einmalige Ausgaben auch in der Ansparphase aus den Töpfen
@@ -164,7 +167,8 @@
         row.p1 = pen.p1; row.p2 = pen.p2;
         row.inc2 = 0;   // bis 1.2.1: Partner-Einkommen im Ruhestand; jetzt gehen beide gemeinsam in den Ruhestand
         row.rent = 12 * I.rent * idxR * (1 - tI);
-        var incomes = row.p1 + row.p2 + row.inc2 + row.rent;
+        row.side = side(y) * defl;
+        var incomes = row.p1 + row.p2 + row.inc2 + row.rent + row.side;
         row.need = need;
         tot.need += need; tot.income += Math.min(need, incomes);
         if (incomes > need) { row.surplus = incomes - need; etf += row.surplus; etfBas += row.surplus; }

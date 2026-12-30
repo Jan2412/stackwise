@@ -54,7 +54,8 @@
     };
   };
   var saleText = function (r, I) {
-    var s = r.sale; if (!s) return "";
+    var s = r.sale;
+    if (!s) return !sells(I) ? "" : +I.homeValue > 0 ? " Der Verkauf der Immobilie liegt nach dem Planende " + r.endYear + " und zählt deshalb nicht." : " Der Verkauf der Immobilie zählt noch nicht mit: Trag unter „Immobilie verkaufen“ ein, was sie heute wert ist.";
     return " Der Verkauf der Immobilie bringt " + s.year + " nach Kosten" + (s.debt > 0 ? " und Restschuld " : " ") + F.money(s.net) + (+I.homeRent > 0 ? ", danach " + (I.partner ? "zahlt ihr" : "zahlst du") + " Miete (heute " + F.money(I.homeRent) + " im Monat)." : ". Die Miete danach fehlt noch in " + (I.partner ? "euren" : "deinen") + " Angaben.");
   };
   // Sätze beim Ergebnis: Was wurde umgeschichtet, wie oft gespart?
@@ -263,11 +264,11 @@
       ];
     },
     rowClass: function (x) { return x.gap > 0 ? "c-bad" : ""; },
-    keep: ["btcValue", "etfValue", "need", "gap", "shift", "cut", "wealthReturn", "fromBtc", "fromEtf", "p1", "p2", "btcReturn"],
+    keep: ["btcValue", "etfValue", "need", "sale", "homeRent", "gap", "shift", "cut", "wealthReturn", "fromBtc", "fromEtf", "p1", "p2", "btcReturn"],
     columns: function (r, I) {
       var parts = function (x) { return [[x.btcValue, null], [x.etfValue - x.othValue - x.calmValue, +I.etfReturn || 0], [x.othValue, +I.otherReturn || 0], [x.calmValue, C.calmRate(I)]]; }; parts.note = "Bitcoin, ETF und weitere Anlagen zusammen";
       return [
-        { id: "year", label: "Jahr", fmt: function (x) { return x.year + (x.retired ? "" : " · spart"); } },
+        { id: "year", label: "Jahr", fmt: function (x) { return x.year + (r.sale && x.year === r.sale.year ? " · Verkauf" : x.retired ? "" : " · spart"); } },
         { id: "age", label: "Alter", fmt: function (x) { return x.age + (x.age2 != null ? " / " + x.age2 : ""); } },
         { id: "price", label: "BTC-Kurs", fmt: function (x) { return F.money(x.price); }, def: false },
         BN.returnColumn(I),

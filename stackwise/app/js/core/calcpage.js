@@ -571,7 +571,8 @@
     BN.onChange(function () { if (!el.isConnected) return; BN.holding.apply(cfg.id, S.I); draw(); });   // andere Währung: eigene Werte neu umrechnen
 
     function T(text) { return BN.ui.terms(text, cfg.terms); }   // Fachbegriffe zum Antippen
-    function draw() {
+    function draw() { BN.ui.keep(paint); }   // Fokus und Lage bleiben
+    function paint() {
       BN.ui.clearCharts();
       var I = effective(), res = cfg.calc.run(I);
       S.res = res;

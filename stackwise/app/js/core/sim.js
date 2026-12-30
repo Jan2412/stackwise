@@ -91,11 +91,11 @@
     strictCache = { key: key, N: N, H: H, W: W, startYear: cy, usd: usd, etf: etf, bond: bond, trend: trend, shake: shake };
     return strictCache;
   }
-  // ETF-Faktoren des Pfads p je Jahr, null ohne Schwankung. bond darin = Faktoren für Anleihen
-  function pathEtf(P, p) {
+  // ETF-Faktoren des Pfads p je Jahr, null ohne Schwankung. bond darin = Faktoren für Anleihen. vol = andere Schwankung der ETFs in % im Jahr
+  function pathEtf(P, p, vol) {
     if (!P.etf) return null;
-    var o = {}, base = p * P.W;
-    for (var k = 0; k < P.W; k++) o[P.startYear + k] = P.etf[base + k];
+    var o = {}, base = p * P.W, e = vol == null ? 1 : vol / 100 / STRICT.etf;
+    for (var k = 0; k < P.W; k++) o[P.startYear + k] = e === 1 ? P.etf[base + k] : Math.pow(P.etf[base + k], e);
     if (P.bond) { o.bond = {}; for (k = 0; k < P.W; k++) o.bond[P.startYear + k] = P.bond[base + k]; }
     return o;
   }
@@ -110,6 +110,14 @@
   function steadyOverride(P, p, rate) {
     var o = {}, base = p * P.W, m = M();
     for (var k = 0; k < P.W; k++) o[P.startYear + k] = m.D.spot.USD * (k ? m.ownFactor(rate, m.jan1(P.startYear + k) - m.todayDay()) * Math.exp(P.shake[base + k]) : 1);
+    return o;
+  }
+  /* Dieselben Schwankungen um einen beliebigen Kursverlauf ohne Zufall: opt wie bei BN.model.priceUSD, vol = Schwankung von Bitcoin in % im Jahr.
+     trendOf rechnet den Verlauf einmal aus, shakenOverride legt die Schwankungen des strengen Verlaufs p darum. Heute gilt immer der echte Kurs. */
+  function trendOf(P, opt) { return Array.from({ length: P.W }, function (_, k) { return k ? M().priceUSD(P.startYear + k, opt) : M().D.spot.USD; }); }
+  function shakenOverride(P, p, trend, vol) {
+    var o = {}, base = p * P.W, e = vol / 100 / STRICT.sigma;
+    for (var k = 0; k < P.W; k++) o[P.startYear + k] = trend[k] * Math.exp(e * P.shake[base + k]);
     return o;
   }
   function percentiles(P, qs) {
@@ -149,5 +157,5 @@
     return out;
   }
 
-  BN.sim = { rng: rng, calibrate: calibrate, paths: paths, strict: strict, STRICT: STRICT, pathEtf: pathEtf, pathOverride: pathOverride, steadyOverride: steadyOverride, percentiles: percentiles, run: run };
+  BN.sim = { rng: rng, calibrate: calibrate, paths: paths, strict: strict, STRICT: STRICT, pathEtf: pathEtf, pathOverride: pathOverride, steadyOverride: steadyOverride, trendOf: trendOf, shakenOverride: shakenOverride, percentiles: percentiles, run: run };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -1,3 +1,9 @@
+## 1.57.0
+
+- Haushaltsplan, „Hält der Plan?“: Neu ist „Was wäre wenn: Rendite und Schwankung“. Rendite und Schwankung (Volatilität) von Bitcoin und ETFs stellst du mit Reglern oder als Zahl ein und siehst gleich daneben, was sich gegenüber deinem Plan ändert.
+- Verglichen wird, wie oft das Geld reicht, bis wann es in 9 von 10 Verläufen mindestens reicht, wie es ganz ohne Schwankungen aussieht und was im mittleren Verlauf am Ende übrig ist. Beide Seiten rechnen mit denselben Zufallsverläufen.
+- Dein gespeicherter Plan ändert sich dadurch nicht. Hast du etwas verglichen, steht der Satz dazu auch im Bericht.
+
 ## 1.56.0
 
 - Haushaltsplan, „Hält der Plan?“: Neu ist „Und wenn der Kurs schwankt?“. Auf Knopfdruck rechnet Stackwise aus, um wie viel Prozent der Bitcoin-Trend im Jahr steigen muss, damit das Geld trotz Schwankungen in 80 % der Verläufe reicht. Bisher stand dort nur die nötige Rendite bei jedes Jahr gleichem Anstieg.

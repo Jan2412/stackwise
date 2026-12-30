@@ -145,9 +145,9 @@
     if (!hasBtc(I)) return null;
     var h = BN.ui.h, list = rows(I), text = verdict(I, list, res.retireYear), cs = columns(I);
     var today = ["cycle", "median", "floor"].some(function (id) { return BN.model.fromTodayOn({ model: id, fromToday: I.fromToday }); });
-    var sh = done[keyOf(I)];
+    var sh = done[keyOf(I)], W = BN.waswaere, extra = [sh ? shakyText(I, sh) : null, W ? W.report(I) : null].filter(Boolean).join(" ");
     return {
-      more: shakyBox(I), extra: sh ? shakyText(I, sh) : null,
+      more: [shakyBox(I), W ? W.view(I) : null], extra: extra || null,
       nodes: [h("p", {}, [text]), table(I, list), h("p", { class: "mut sm" }, ["Alle Zeilen rechnen mit denselben Angaben, nur der Bitcoin-Kurs ist anders. BTC-Rendite: Schnitt pro Jahr von heute bis " + res.endYear + ", vor Abzug der Inflation." +
         (today ? " Die Kursmodelle starten beim heutigen Kurs, soweit der Schalter dafür wirkt." : "")])],
       lines: [text, cs.map(function (c) { return c.label; }).join("\t")].concat(list.map(function (x) { return cs.map(function (c) { return c.fmt(x); }).join("\t"); }))

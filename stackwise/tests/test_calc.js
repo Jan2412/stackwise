@@ -8,7 +8,7 @@ const vm = require("vm"), fs = require("fs"), path = require("path");
 const APP = path.join(__dirname, "..", "app");
 const FILES = ["data/prices.js", "data/market.js", "data/chronik.js", "data/bip39.js", "js/core/model.js", "js/core/rente.js", "js/core/sim.js", "js/core/market.js",
   "js/core/indicators.js", "js/core/analysis.js", "js/core/toolcalc.js", "js/core/ledger.js", "js/core/csvimport.js",
-  "js/calc/bbd.js", "js/calc/dca.js", "js/calc/fire.js", "js/calc/entnahme.js", "js/calc/haushalt.js", "js/core/planhalt.js", "js/core/umschichten.js", "js/core/sicherheit.js", "js/core/hausverkauf.js", "js/calc/smartdca.js", "js/core/vermoegen.js", "js/core/kredit.js", "js/core/anlageplan.js", "js/core/prognose.js", "js/core/rendite.js", "js/core/etfsteuer.js", "js/core/plantarget.js", "js/core/calcpage.js", "js/core/pdf.js", "js/core/notfall.js"];
+  "js/calc/bbd.js", "js/calc/dca.js", "js/calc/fire.js", "js/calc/entnahme.js", "js/calc/haushalt.js", "js/core/planhalt.js", "js/core/umschichten.js", "js/core/waswaere.js", "js/core/sicherheit.js", "js/core/hausverkauf.js", "js/calc/smartdca.js", "js/core/vermoegen.js", "js/core/kredit.js", "js/core/anlageplan.js", "js/core/prognose.js", "js/core/rendite.js", "js/core/etfsteuer.js", "js/core/plantarget.js", "js/core/calcpage.js", "js/core/pdf.js", "js/core/notfall.js"];
 
 const ctx = { console, Math, Date };
 ctx.window = ctx; ctx.self = ctx;
@@ -1226,6 +1226,22 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
     near(v, m.priceUSD(cy + 20, { model: "own", own: 10 }), 0.05, "Mit Schwankungen: in der Mitte liegt der gleichmäßige Anstieg");
     const fm = BN.fmt; BN.fmt = { num: (x, d) => x.toFixed(d) }; const T = (rate, calm, calmRate) => P.shakyText({}, { rate, calm, calmRate });
     ok(T(20.2, 15.5, 0.42).includes("rund 20\u00a0%") && T(20.2, 15.5, 0.42).includes("nur 42\u00a0%") && T(null, null, null).includes("nicht in 80") && T(0.2, -1, 0.7).includes("so bleibt wie heute") && T(-3, -6, 0.6).includes("höchstens 3\u00a0%") && T(P.LOW, P.LOW, 1).includes("stark fällt"), "Mit Schwankungen: Sätze"); BN.fmt = fm;
+  }
+  { // Was wäre wenn: Rendite und Schwankung probeweise ändern
+    const W = BN.waswaere, S = BN.sim, N = 400, own = { ...base, model: "own", ownReturn: 14 }, all = (I, X, n = N, ms = 50) => { const j = W.job(I, X, n); let g = 0; while (j.step(ms)) if (++g > 1e4) throw new Error("endlos"); return j.res; };
+    const p = W.planned(own); ok(p.btc === 14 && p.btcVol === 60 && p.etf === 5 && p.etfVol === 17, "Was wäre wenn: Werte des Plans", p);
+    near(W.planned(base).btc, m.perYear(H.run(base).endYear, base), 0.01, "Was wäre wenn: Kursmodell im Schnitt");
+    ok(JSON.stringify(W.changes(own, { btc: 14, btcVol: 80, etf: null })) === '{"btcVol":80}', "Was wäre wenn: nur echte Abweichungen zählen");
+    const same = all(own, {}); ok(JSON.stringify(all(own, { btc: 14, btcVol: 60, etf: 5, etfVol: 17 })) === JSON.stringify(same) && JSON.stringify(all(own, {}, N, 0)) === JSON.stringify(same), "Was wäre wenn: Werte des Plans ergeben den Plan, egal in welchen Schritten", same);
+    const P40 = S.strict(H.run(own).endYear - cy); let c = 0; for (let i = 0; i < N; i++) if (H.run(own, S.steadyOverride(P40, i, 14), S.pathEtf(P40, i)).ok) c++; ok(c / N === same.rate, "Was wäre wenn: wie die nötige Rendite gezählt", [c / N, same.rate]);
+    for (const I of [own, base, { ...own, need: 9000 }]) { const r = H.run(I), z = all(I, { btcVol: 0, etfVol: 0 }); ok(z.rate === (r.ok ? 1 : 0) && z.calm.ok === r.ok && z.calm.reach === (r.reachYear < r.retireYear ? null : r.reachYear), "Was wäre wenn: ohne Schwankung wie der Plan", z); near(z.mid, r.totals.wealthEndReal, 1e-6, "Was wäre wenn: Endvermögen ohne Schwankung"); }
+    const sd = v => { const t = S.trendOf(P40, { model: "own", own: 0 }), l = []; for (let i = 0; i < 4000; i++) l.push(Math.log(S.shakenOverride(P40, i, t, v)[cy + 1] / t[1])); return Math.sqrt(l.reduce((a, x) => a + x * x, 0) / l.length); };
+    near(sd(60), 0.6, 0.1, "Was wäre wenn: 60 % Schwankung im ersten Jahr"); near(sd(30), sd(60) / 2, 1e-6, "Was wäre wenn: halbe Schwankung");
+    near(Math.log(S.pathEtf(P40, 3, 34)[cy + 5]), 2 * Math.log(S.pathEtf(P40, 3)[cy + 5]), 1e-6, "Was wäre wenn: doppelte ETF-Schwankung"); ok(S.pathEtf(P40, 3, 0)[cy + 5] === 1 && S.pathEtf(P40, 3, 34).bond[cy + 5] === S.pathEtf(P40, 3).bond[cy + 5], "Was wäre wenn: ETFs ohne Schwankung, Anleihen bleiben");
+    const hi = all(own, { btc: 25 }), lo = all(own, { btc: 5 }), et = all({ ...own, etf: 500000 }, { etf: 1 }); ok(hi.rate > same.rate && lo.rate < same.rate && hi.mid > lo.mid && et.rate <= all({ ...own, etf: 500000 }, {}).rate, "Was wäre wenn: mehr Rendite hilft", [hi, same, lo]);
+    ok(own.ownReturn === 14 && own.etfReturn === 5 && own.etfVol === undefined, "Was wäre wenn: der Plan bleibt unverändert");
+    const fm = BN.fmt; BN.fmt = { num: (x, d) => x.toFixed(d) }; const T = (C, a, b) => W.verdict({}, C, { rate: a }, { rate: b });
+    ok(T({ btc: 10, btcVol: 80 }, 0.74, 0.61).includes("Mit 10\u00a0% Rendite und 80\u00a0% Schwankung bei Bitcoin reicht dein Geld in 61\u00a0% der Verläufe statt in 74") && T({ etf: -2.5 }, 0.74, 0.73).includes("−2.5\u00a0% Rendite bei ETFs") && T({ etf: 3 }, 0.74, 0.73).includes("etwa so oft"), "Was wäre wenn: Sätze", T({ btc: 10, btcVol: 80 }, 0.74, 0.61)); BN.fmt = fm;
   }
   ok(!P.hasBtc({ btc: 0, btcSave: 0, partner: false, partnerBtc: 1 }) && P.hasBtc({ btc: 0, btcSave: 0, partner: true, partnerBtc: 1 }), "Hält der Plan: Bitcoin des Partners zählt nur mit Partner");
 }

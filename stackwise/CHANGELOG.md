@@ -1,3 +1,11 @@
+## 1.54.1
+
+- Behoben: Die Seite springt beim Ausfüllen nicht mehr. Das Feld, in dem du gerade bist, bleibt an seiner Stelle, auch wenn darüber oder darunter etwas dazukommt oder wegfällt. Das gilt für alle Rechner, das Gesamtvermögen und „Meine Daten“.
+- Behoben: Mit Tab kommst du jetzt der Reihe nach von Feld zu Feld, auch in Felder, die durch deine Eingabe gerade erst erschienen sind. Die kleinen Info-Symbole liegen nicht mehr dazwischen. Nach Enter geht es mit Tab beim nächsten Feld weiter statt oben auf der Seite.
+- Behoben: Ein Klick auf einen Knopf direkt nach einer Eingabe ging manchmal verloren, etwa bei „Erlös anlegen in“.
+- Behoben: Beim Tippen in Monatsfeldern wie „Rentenbeginn laut Bescheid“ wurde schon nach der ersten Ziffer ein falsches Jahr übernommen.
+- Haushaltsplan, Immobilie verkaufen: In der Tabelle oben waren „eigene Miete“ und „Erlös“ auf normal breiten Bildschirmen als Erstes ausgeblendet. Jetzt haben sie Vorrang, und das Jahr des Verkaufs ist mit „Verkauf“ gekennzeichnet, auch am Handy. Fehlt der Wert der Immobilie, steht das direkt beim Ergebnis.
+
 ## 1.54.0
 
 - Haushaltsplan: Neu ist „Nach Bedarf“ beim Umschichten aus Bitcoin, ganz ohne festen Anteil. Der Plan rechnet jedes Jahr aus, wie viel Geld nach Renten, Miete und künftigen Sparraten bis zum Planende noch nötig ist. Je näher dein Vermögen daran liegt, desto mehr schichtet er um. Was darüber hinausgeht, bleibt in Bitcoin.

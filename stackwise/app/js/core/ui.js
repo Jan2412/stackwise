@@ -8,7 +8,7 @@
     if (attrs) Object.keys(attrs).forEach(function (k) {
       var v = attrs[k]; if (v == null || v === false) return;
       if (k === "class") e.className = v; else if (k === "text") e.textContent = v; else if (k === "html") e.innerHTML = v;
-      else if (k === "onchange") e.addEventListener("change", function (ev) { var self = this; deferChange(function () { v.call(self, ev); }); });  // Fokus und Aufklappzustand überleben das Neuzeichnen
+      else if (k === "onchange") onEdit(e, v);  // Fokus und Aufklappzustand überleben das Neuzeichnen
       else if (k.slice(0, 2) === "on") e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v);
     });
     (kids || []).forEach(function (c) { if (c == null) return; e.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
@@ -29,23 +29,95 @@
     if (OPEN.hasOwnProperty(k)) { if (OPEN[k]) e.setAttribute("open", ""); else e.removeAttribute("open"); }
     e.addEventListener("toggle", function () { OPEN[k] = e.open; });
   }
-  /* Eingaben: Neu rechnen erst, nachdem der Fokus (Tab, Klick) weitergewandert ist; danach Fokus und Scrollposition zurückholen. */
-  function focusables() {
-    var m = document.getElementById("main") || document.querySelector("main") || document.body;
-    return Array.prototype.filter.call(m.querySelectorAll("input,select,textarea,button,summary,a[href],[tabindex]"), function (e) { return !e.disabled && e.tabIndex >= 0 && e.offsetParent !== null; });
+  /* Eingaben: Neu rechnen erst, nachdem der Fokus (Tab, Klick) weitergewandert ist. Danach steht das Feld, in dem du gerade bist, wieder an
+     derselben Stelle im Fenster, auch wenn darüber Zeilen dazugekommen oder weggefallen sind. */
+  var FOCUS = "input,select,textarea,button,summary,a[href],[tabindex]";
+  function area(e) { return e && e.closest && e.closest(".modal") || document.getElementById("main") || document.querySelector("main") || document.body; }
+  function reachable(m) { return Array.prototype.filter.call(m.querySelectorAll(FOCUS), function (e) { return !e.disabled && e.tabIndex >= 0 && e.offsetParent !== null; }); }
+  // Dasselbe Element nach dem Neuzeichnen wiederfinden: über id oder Beschriftung, bei mehreren gleichen zählt die Reihenfolge
+  function nameOf(e) {
+    if (e.id) return "#" + e.id;
+    var g = e.closest("[role=group],[role=tablist]"), l = e.closest("label"), s = e.tagName === "SUMMARY" && e.firstElementChild;
+    return [e.tagName, g && g.getAttribute("aria-label"), e.getAttribute("aria-label") || (s || l || e).textContent.trim().slice(0, 60)].join("|");
   }
-  function deferChange(fn) {
-    setTimeout(function () {
-      var a = document.activeElement, has = a && a !== document.body, id = has ? a.id : null, y = root.scrollY;
-      var sel = has && typeof a.selectionStart === "number" ? [a.selectionStart, a.selectionEnd] : null;
-      var idx = has && !id ? focusables().indexOf(a) : -1;
-      fn();
-      if (has && !a.isConnected) {
-        var n = id ? document.getElementById(id) : idx >= 0 ? focusables()[idx] : null;
-        if (n) { try { n.focus({ preventScroll: true }); if (sel && n.setSelectionRange && n.value != null) n.setSelectionRange(sel[0], sel[1]); } catch (e) { } }
-      }
-      if (Math.abs(root.scrollY - y) > 2) root.scrollTo(0, y);
-    }, 0);
+  function same(m, name) { return Array.prototype.filter.call(m.querySelectorAll(FOCUS), function (e) { return nameOf(e) === name; }); }
+  function place(e) { if (!e || !e.isConnected) return null; var m = area(e), n = nameOf(e); return { el: e, m: m, name: n, nr: same(m, n).indexOf(e), top: e.getBoundingClientRect().top }; }
+  function again(p) { return !p ? null : p.el.isConnected ? p.el : same(p.m.isConnected ? p.m : area(), p.name)[p.nr] || null; }
+  function focusTo(n, sel) {
+    try { n.focus({ preventScroll: true }); if (sel && n.setSelectionRange && n.value != null) n.setSelectionRange(sel[0], sel[1]); } catch (e) { }
+  }
+  function step(e, back) { var l = reachable(area(e)), i = l.indexOf(e); return i < 0 ? null : l[i + (back ? -1 : 1)] || null; }
+
+  // Alles, was vor e per Tab erreichbar ist, das nächste zuerst: Daran geht es weiter, falls e beim Neuzeichnen wegfällt
+  function before(e) {
+    var m = area(e), n = {}, l = reachable(m), end = l.indexOf(e), out = [];
+    Array.prototype.forEach.call(m.querySelectorAll(FOCUS), function (x) { var k = nameOf(x), nr = n[k] = (k in n ? n[k] + 1 : 0), i = l.indexOf(x); if (i >= 0 && i < end) out.unshift({ el: x, m: m, name: k, nr: nr, top: x.getBoundingClientRect().top }); });
+    return out;
+  }
+
+  var keeping = false, tabbed = null, resume = null, pressed = null;
+  // fn zeichnet neu, Fokus und Lage bleiben. src = das geänderte Feld
+  function keep(fn, src) {
+    if (keeping) return fn();
+    var a = document.activeElement, y = root.scrollY, has = a && a !== document.body && a.id !== "main";
+    var pa = has ? place(a) : null, ps = place(src || pressed), sel = has && typeof a.selectionStart === "number" ? [a.selectionStart, a.selectionEnd] : null;
+    var tab = src && has && a !== src && tabbed && tabbed.el === src ? tabbed : null; tabbed = null;
+    var old = pa ? before(tab ? src : a) : [];
+    keeping = true; try { fn(); } finally { keeping = false; }
+    fitNew();
+    var na = again(pa), ns = again(ps), stay = null, next = null;
+    for (var i = 0; i < old.length && !stay && !(na && ns); i++) if (again(old[i])) stay = old[i];
+    if (tab && ns) next = step(ns, tab.back); else if (tab && !na && stay) next = tab.back ? again(stay) : step(again(stay));
+    // Mit Tab geht es ins Feld nach dem geänderten, auch wenn es gerade erst erschienen ist
+    if (next && next !== na) { focusTo(next); if (next.select && next.tagName === "INPUT") next.select(); }
+    else if (na && document.activeElement !== na) focusTo(na, sel);
+    var act = document.activeElement; resume = act && act !== document.body && act.id !== "main" ? null : ns || stay && again(stay);
+    var p = na && na === (next || na) ? pa : ns ? ps : stay, e = again(p), at = null;
+    var hold = function () {
+      if (!e || !e.isConnected || e.offsetParent === null) { if (at == null && Math.abs(root.scrollY - y) > 2) root.scrollTo(0, y); at = root.scrollY; return; }
+      if (at != null && Math.abs(root.scrollY - at) > 2) return;   // inzwischen selbst gescrollt
+      var d = e.getBoundingClientRect().top - p.top; if (Math.abs(d) > 1) root.scrollBy(0, d);
+      if (at == null && next && next !== na) next.scrollIntoView({ block: "nearest" });
+      else if (at != null) return;
+      p.top = e.getBoundingClientRect().top; at = root.scrollY;
+    };
+    hold(); if (root.requestAnimationFrame) root.requestAnimationFrame(function () { root.requestAnimationFrame(hold); });
+  }
+
+  /* Wer nach einer Eingabe direkt auf einen Knopf drückt, verlässt das Feld schon beim Drücken. Würde dann sofort neu gezeichnet, wäre der Knopf
+     beim Loslassen ein anderer und der Klick verloren. Deshalb warten, dann neu zeichnen und den Klick an den neuen Knopf geben. */
+  var down = false, waiting = [];
+  function flush() { var l = waiting; waiting = []; l.forEach(function (f) { f(); }); }
+  function deferChange(fn, src) {
+    var go = function () { keep(fn, src); };
+    setTimeout(function () { if (down) waiting.push(go); else go(); }, 0);
+  }
+  // Änderung melden. In Datums- und Monatsfeldern meldet der Browser jede getippte Ziffer, dort zählt beim Tippen erst das Verlassen oder Enter
+  function onEdit(e, v) {
+    var typed = false, open = null, send = function (ev) { typed = false; open = null; deferChange(function () { v.call(e, ev); }, e); };
+    e.addEventListener("change", function (ev) { if (typed) open = ev; else send(ev); });
+    if (e.tagName !== "INPUT") return;
+    var slow = function () { return e.type === "date" || e.type === "month"; };
+    e.addEventListener("keydown", function (ev) { if (!slow()) return; if (ev.key === "Enter" && open) send(open); else if (ev.key !== "Tab") typed = true; });
+    e.addEventListener("pointerdown", function () { typed = false; });
+    e.addEventListener("blur", function () { if (open) send(open); typed = false; });
+  }
+  if (root.document && document.addEventListener) {
+    document.addEventListener("keydown", function (e) {
+      if (e.key !== "Tab" || e.altKey || e.ctrlKey || e.metaKey) return;
+      var a = document.activeElement, r = resume; tabbed = { el: a, back: e.shiftKey }; resume = null;
+      if (a && a !== document.body && a.id !== "main" || !r || !r.isConnected || document.querySelector(".modalbg")) return;
+      var n = step(r, e.shiftKey); if (n) { e.preventDefault(); n.focus(); }   // das Feld mit dem Fokus gibt es nicht mehr: dort weitermachen
+    }, true);
+    document.addEventListener("pointerdown", function (e) { tabbed = resume = null; pressed = e.target.closest ? e.target.closest(FOCUS) : null; down = e.button === 0 && e.pointerType === "mouse"; }, true);
+    ["pointerup", "pointercancel"].forEach(function (t) { document.addEventListener(t, function () { down = false; if (waiting.length) setTimeout(flush, 50); }, true); });
+    root.addEventListener("blur", function () { down = false; if (waiting.length) flush(); });
+    document.addEventListener("click", function (e) {
+      if (!waiting.length) return;
+      var l = e.target.closest && e.target.closest("label"), t = e.target.closest && e.target.closest(FOCUS) || l && l.control, p = place(t);
+      flush(); if (e.target.isConnected) return;
+      e.preventDefault(); e.stopImmediatePropagation(); var n = again(p); if (n) n.click();
+    }, true);
   }
 
   /* Feld-Definition: {id,label,type:'num'|'money'|'btc'|'pct'|'year'|'month'|'select'|'check'|'seg', options:[{v,l,s}], min,max,step,suffix,help,note,show(I)}; s = kleine zweite Zeile im Knopf (seg), note = Hinweis unter dem Feld */
@@ -77,7 +149,7 @@
     }
     if (fd.type === "seg") {
       return h("div", { class: "seg", role: "group", "aria-label": fd.label }, fd.options.map(function (o) {
-        return h("button", { type: "button", class: String(o.v) === String(v) ? "on" : "", "aria-pressed": String(o.v) === String(v) ? "true" : "false", onclick: function () { deferChange(function () { onChange(fd.id, o.v); }); } }, [o.l, o.s ? h("small", {}, [o.s]) : null]);
+        return h("button", { type: "button", class: String(o.v) === String(v) ? "on" : "", "aria-pressed": String(o.v) === String(v) ? "true" : "false", onclick: function () { var b = this; deferChange(function () { onChange(fd.id, o.v); }, b); } }, [o.l, o.s ? h("small", {}, [o.s]) : null]);
       }));
     }
     if (fd.type === "check") {
@@ -101,7 +173,7 @@
         if (fd.min != null) n = Math.max(fd.min, n); if (fd.max != null) n = Math.min(fd.max, n);
         el.value = shown(fd, n); onChange(fd.id, n);
       },
-      onkeydown: function (e) { if (e.key === "Enter") el.blur(); }
+      onkeydown: function (e) { if (e.key !== "Enter") return; el.blur(); if (root.matchMedia && root.matchMedia("(pointer:fine)").matches) el.focus(); }   // am Handy schließt Enter die Tastatur
     });
     el.style.width = Math.max(4, shown(fd, v).length + 1) + "ch";
     if (!inline) el.style.width = "";
@@ -111,12 +183,14 @@
 
   function inSentence(fd, I, onChange) {
     var el = input(fd, I, onChange, true);
-    return fd.help && fd.help.length > 40 ? h("span", { class: "inlh" }, [el, info(fd.help, fd.label)]) : el;
+    return fd.help && fd.help.length > 40 ? h("span", { class: "inlh" }, [describe(el, fd.help), info(fd.help, fd.label)]) : el;
   }
   // Satz mit eingebetteten Feldern: parts = ['Ich habe ', 'btc', ' …'] – Feld-IDs als {f:'id'}
   function sentence(parts, fields, I, onChange, words) {
     var byId = {}; fields.forEach(function (g) { g.items.forEach(function (x) { byId[x.id] = x; }); });
-    return h("p", { class: "sentence" }, parts.reduce(function (a, p) { return a.concat(typeof p === "string" ? terms(p, words) : [inSentence(byId[p.f], I, onChange)]); }, []));
+    var p = h("p", { class: "sentence" }, parts.reduce(function (a, p) { return a.concat(typeof p === "string" ? terms(p, words) : [inSentence(byId[p.f], I, onChange)]); }, []));
+    p.querySelectorAll(".term").forEach(function (t) { t.tabIndex = -1; });   // Tab geht von Feld zu Feld
+    return p;
   }
   // Bestand aus „Bitcoin-Käufe“ (alle Wallets) für Bitcoin-Felder der Rechner
   function myBtc() {
@@ -162,7 +236,9 @@
     } }, [kid]);
     return b;
   }
-  function info(text, label) { return tip("info", "i", "Erklärung" + (label ? " zu " + label : ""), text); }
+  // Das Info-Symbol liegt nicht im Tab-Weg, damit Tab von Feld zu Feld springt; Vorleseprogramme bekommen den Text am Feld (describe)
+  function info(text, label) { var b = tip("info", "i", "Erklärung" + (label ? " zu " + label : ""), text); b.tabIndex = -1; return b; }
+  function describe(ctl, text) { var e = /^(INPUT|SELECT)$/.test(ctl.tagName) ? ctl : ctl.querySelector("input,select") || ctl; e.setAttribute("aria-description", text); return ctl; }
   /* Fachbegriffe im Text antippbar machen. list: [{w: [Schreibweisen], t: Titel, d: Erklärung}]; je Text nur beim ersten Vorkommen.
      Rückgabe: Kinder für h(). */
   function terms(text, list) {
@@ -212,6 +288,7 @@
   // Ein Formularfeld: Beschriftung, Eingabe, Zusatz. Kurze Hinweise stehen darunter, längere hinter dem Info-Symbol.
   function field(x, ctl, extra) {
     var long = x.help && x.help.length > 40, i = long ? info(x.help, x.label) : null, check = x.type === "check";
+    if (long) describe(ctl, x.help);
     return h("div", { class: "fld" + (check || x.type === "seg" ? " wide" : "") }, [
       check ? null : h("div", { class: "lbl" }, [h("label", { for: "f-" + x.id }, [x.label]), i]),
       check && i ? h("div", { class: "lbl" }, [ctl, i]) : ctl,
@@ -355,6 +432,10 @@
       } else { unfit(t); t.classList.add("tight", "wrap"); shorten(t, true); }
     }
     if (over()) t.classList.add("brk");
+  }
+  // Neue Tabellen sofort anpassen statt erst beim nächsten Bild, sonst ändert sich die Höhe nach dem Neuzeichnen noch einmal
+  function fitNew() {
+    if (fitRO) document.querySelectorAll(".scroll>table.data:not([data-fit])").forEach(function (t) { fitTable(t); t.parentNode._w = t.parentNode.clientWidth; });
   }
   var fitted = [], fitRO = null;
   function watchTables() {
@@ -582,5 +663,5 @@
       tip.style.left = x + "px"; tip.style.top = Math.max(0, Math.min(box.clientHeight - tip.offsetHeight, tt.caretY - tip.offsetHeight / 2)) + "px";
     };
   }
-  BN.ui = { perYear: perYear, signed: signed, modelField: modelField, ownField: ownField, fromTodayField: fromTodayField, info: info, terms: terms, field: field, deferChange: deferChange, myBtc: myBtc, btcByOwner: btcByOwner, mineBtn: mineBtn, dragZoom: dragZoom, popMenu: popMenu, htmlTip: htmlTip, h: h, input: input, sentence: sentence, form: form, kpis: kpis, listRow: listRow, listHead: listHead, listArchive: listArchive, table: table, colHead: colHead, watchTables: watchTables, chart: chart, clearCharts: clearCharts, col: col, css: css, modal: modal, toast: toast, tabs: tabs, copyText: copyText, download: download, parseNum: parseNum };
+  BN.ui = { perYear: perYear, signed: signed, modelField: modelField, ownField: ownField, fromTodayField: fromTodayField, info: info, terms: terms, field: field, deferChange: deferChange, keep: keep, myBtc: myBtc, btcByOwner: btcByOwner, mineBtn: mineBtn, dragZoom: dragZoom, popMenu: popMenu, htmlTip: htmlTip, h: h, input: input, sentence: sentence, form: form, kpis: kpis, listRow: listRow, listHead: listHead, listArchive: listArchive, table: table, colHead: colHead, watchTables: watchTables, chart: chart, clearCharts: clearCharts, col: col, css: css, modal: modal, toast: toast, tabs: tabs, copyText: copyText, download: download, parseNum: parseNum };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -86,18 +86,30 @@
       note: function (I) { return +I[id] > +I[full] ? "Mehr als die ganze Rente, es zählt der kleinere Betrag." : +I[id] > 0 ? null : "0 = nicht eingetragen. Geschätzt sind rund " + F().money(Math.round(BN.rente.have(I, two) / 10) * 10) + ", bei gleichmäßigen Beiträgen ab " + BN.rente.CAREER + "."; },
       help: "Die Rente ohne weitere Beiträge. In der Renteninformation steht sie als bisher erreichte Rentenanwartschaft. Trag sie genauso brutto oder netto ein wie die Rente selbst. Zahlt jemand schon heute nicht mehr ein, sind beide Beträge gleich." };
   };
-  // Rentenbeginn: Alter oder, sobald er feststeht, der Monat aus dem Bescheid. two: Person 2
+  var MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+  BN.birthMonths = function () { return [{ v: "", l: "nicht eingetragen" }].concat(MONTHS.map(function (m, i) { return { v: String(i + 1), l: m }; })); };
+  // Rentenbeginn: aus Alter und Geburtsmonat berechnet oder, sobald er feststeht, der Monat aus dem Bescheid. two: Person 2
   BN.pensionStart = function (two) {
     var id = two ? "pensionStart2" : "pensionStart1";
-    var on = function (I) { return !two || !!I.partner; };
+    var R = BN.rente, month = two ? "partnerBirthMonth" : "birthMonth", first = two ? "partnerBirthFirst" : "birthFirst", on = function (I) { return !two || !!I.partner; };
+    var ageTxt = function (n) { var m = n % 12; return Math.floor(n / 12) + " Jahren" + (m ? " und " + m + (m === 1 ? " Monat" : " Monaten") : ""); };
     return [
-      { id: two ? "pensionAge2" : "pensionAge1", suffix: "", label: two ? "Rente Partner ab Alter" : "Rente ab Alter", type: "num", min: 50, max: 80, show: function (I) { return on(I) && !BN.rente.startText(I, two); } },
+      { id: two ? "pensionAge2" : "pensionAge1", suffix: "", label: two ? "Rente Partner ab Alter" : "Rente ab Alter", type: "num", min: 50, max: 80, show: function (I) { return on(I) && !BN.rente.fixed(I, two); },
+        note: function (I) { var n = R.ageMonths(I, two); return n % 12 ? "Gesetzlich sind es für diesen Jahrgang " + ageTxt(n) + ". Damit wird gerechnet, sobald der Geburtsmonat eingetragen ist." : null; },
+        help: "67 ist die gesetzliche Regelaltersgrenze ab Jahrgang 1964. Für ältere Jahrgänge liegt sie etwas niedriger, das rechnet der Plan bei 67 von selbst ein. Eine höhere Grenze ab Jahrgang 1968 ist geplant, aber noch nicht beschlossen (Stand Dezember 2026)." },
+      { id: month, label: two ? "Geburtsmonat Partner" : "Dein Geburtsmonat", type: "select", options: BN.birthMonths(), show: on,
+        note: function (I) {
+          var b = R.byBirth(I, two); if (R.fixed(I, two)) return b == null ? "Es zählt der Rentenbeginn laut Bescheid." : "Berechnet wäre " + R.text(b) + ". Es zählt der Rentenbeginn laut Bescheid.";
+          return b != null ? "Die Rente beginnt " + R.text(b) + ", mit " + ageTxt(R.ageMonths(I, two)) + "." : "Je nach Geburtsmonat beginnt die Rente zwischen " + R.text(R.due(I, two, 1, true)) + " und " + R.text(R.due(I, two, 12, false)) + ".";
+        },
+        help: "Daraus und aus dem Geburtsjahr berechnet der Plan den ersten Monat mit Rente. Das ist der Monat, nachdem das Rentenalter erreicht ist." },
+      { id: first, label: "Am 1. des Monats geboren", type: "check", show: function (I) { return on(I) && !!I[month] && !R.fixed(I, two); }, help: "Dann beginnt die Rente einen Monat früher, weil das Lebensjahr rechtlich schon am Tag vor dem Geburtstag vollendet ist." },
       { id: id, label: two ? "Rentenbeginn Partner laut Bescheid" : "Rentenbeginn laut Bescheid", type: "month", show: on,
-        note: function (I) { return BN.rente.startText(I, two) ? "Genau ab diesem Monat. Leer lassen, dann zählt wieder das Rentenalter." : "Leer: Die Rente zählt ab Januar " + BN.rente.start(I, two) + "."; },
-        help: "Der Monat, ab dem die Rente gezahlt wird. Er steht in der Renteninformation, meist ist es der Monat nach dem Geburtstag. Im ersten Jahr zählen dann nur die Monate ab dem Beginn, bis dahin läuft die Krankenversicherung weiter." }];
+        note: function (I) { return R.fixed(I, two) ? "Genau ab diesem Monat. Leer lassen, dann rechnet der Plan den Beginn aus." : "Leer: Die Rente zählt ab " + (R.startText(I, two) || "Januar " + R.start(I, two)) + "."; },
+        help: "Nur nötig, wenn die Rente in einem anderen Monat beginnt als berechnet. Der Monat steht in der Renteninformation. Im ersten Jahr zählen dann nur die Monate ab dem Beginn, bis dahin läuft die Krankenversicherung weiter." }];
   };
   // Für den Satz oben: „Ab [67]“ oder „Ab 01/2053“
-  BN.pensionFrom = function (I, two) { return BN.rente.startText(I, two) || { f: two ? "pensionAge2" : "pensionAge1" }; };
+  BN.pensionFrom = function (I, two) { return BN.rente.fixed(I, two) && BN.rente.startText(I, two) || { f: two ? "pensionAge2" : "pensionAge1" }; };
   // Steigerung der Renten: mit der Inflation oder um einen eigenen Satz
   BN.pensionIndex = function () {
     var any = function (I) { return +I.pension1 > 0 || !!I.partner && +I.pension2 > 0; };
@@ -146,12 +158,16 @@
     need: { label: "Bedarf im Monat", ids: { fire: "needMonthly", haushalt: "need", entnahme: "need" }, times: { entnahme: 12 } },   // im Entnahmeplan pro Jahr
     pension1: { label: "Deine Rente im Monat", ids: { fire: "pension1", haushalt: "pension1" } },
     pensionAge1: { label: "Deine Rente ab Alter", ids: { fire: "pensionAge1", haushalt: "pensionAge1" } },
+    birthMonth: { label: "Dein Geburtsmonat", ids: { fire: "birthMonth", haushalt: "birthMonth" } },
+    birthFirst: { label: "Du bist am 1. des Monats geboren", ids: { fire: "birthFirst", haushalt: "birthFirst" } },
     pensionStart1: { label: "Dein Rentenbeginn laut Bescheid", ids: { fire: "pensionStart1", haushalt: "pensionStart1" } },
     kv1: { label: "Deine Krankenversicherung bis zur Rente", ids: { fire: "kv1", haushalt: "kv1" } },
     partner: { label: "Mit Partner planen", ids: { fire: "partner", haushalt: "partner" } },
     partnerBirthYear: { label: "Geburtsjahr Partner", ids: { fire: "partnerBirthYear", haushalt: "partnerBirthYear" } },
     pension2: { label: "Rente Partner im Monat", ids: { fire: "pension2", haushalt: "pension2" } },
     pensionAge2: { label: "Rente Partner ab Alter", ids: { fire: "pensionAge2", haushalt: "pensionAge2" } },
+    partnerBirthMonth: { label: "Geburtsmonat Partner", ids: { fire: "partnerBirthMonth", haushalt: "partnerBirthMonth" } },
+    partnerBirthFirst: { label: "Partner ist am 1. des Monats geboren", ids: { fire: "partnerBirthFirst", haushalt: "partnerBirthFirst" } },
     pensionStart2: { label: "Rentenbeginn Partner laut Bescheid", ids: { fire: "pensionStart2", haushalt: "pensionStart2" } },
     kv2: { label: "Krankenversicherung Partner bis zur Rente", ids: { fire: "kv2", haushalt: "kv2" } },
     pensionHave1: { label: "Deine Rente, heute schon erreicht", ids: { fire: "pensionHave1", haushalt: "pensionHave1" } },
@@ -162,15 +178,15 @@
     pensionRise: { label: "Renten steigen pro Jahr um", ids: { fire: "pensionRise", haushalt: "pensionRise" } }
   };
   // Seit 1.45 gemeinsam. Bis dahin kannte sie nur der Haushaltsplan, von dort kommen sie beim ersten Mal (settle)
-  var RENTE = ["pension1", "pensionAge1", "kv1", "partner", "partnerBirthYear", "pension2", "pensionAge2", "kv2", "taxIncome", "pensionIndex", "pensionHave1", "pensionHave2", "pensionCut", "pensionRise", "pensionStart1", "pensionStart2"];
-  var OF_PARTNER = ["partnerBirthYear", "pension2", "pensionAge2", "pensionStart2", "kv2", "pensionHave2"];
+  var RENTE = ["pension1", "pensionAge1", "kv1", "partner", "partnerBirthYear", "pension2", "pensionAge2", "kv2", "taxIncome", "pensionIndex", "pensionHave1", "pensionHave2", "pensionCut", "pensionRise", "pensionStart1", "pensionStart2", "birthMonth", "birthFirst", "partnerBirthMonth", "partnerBirthFirst"];
+  var OF_PARTNER = ["partnerBirthYear", "partnerBirthMonth", "partnerBirthFirst", "pension2", "pensionAge2", "pensionStart2", "kv2", "pensionHave2"];
   // Angaben, die nur zusammen einen Sinn ergeben, auch zusammen übernehmen
   function together(keys) {
     var out = keys.slice(), add = function (k) { if (out.indexOf(k) < 0) out.push(k); };
     if (out.indexOf("partner") >= 0) OF_PARTNER.forEach(add);
     if (["pension1", "pension2", "kv1", "kv2"].some(function (k) { return out.indexOf(k) >= 0; })) ["pensionAge1", "pensionAge2", "taxIncome", "pensionIndex", "pensionCut"].forEach(add);
-    if (out.indexOf("pensionAge1") >= 0) add("pensionStart1");
-    if (out.indexOf("pensionAge2") >= 0) add("pensionStart2");
+    if (out.indexOf("pensionAge1") >= 0) ["pensionStart1", "birthMonth", "birthFirst"].forEach(add);
+    if (out.indexOf("pensionAge2") >= 0) ["pensionStart2", "partnerBirthMonth", "partnerBirthFirst"].forEach(add);
     if (out.indexOf("pensionIndex") >= 0) add("pensionRise");
     if (out.indexOf("pensionCut") >= 0) ["pensionHave1", "pensionHave2"].forEach(add);
     return out;
@@ -178,27 +194,28 @@
   // Dieselben Angaben im Altersvorsorge-Vergleich ("vergleich:in"); Inflation und ETF-Rendite regelt die Seite selbst
   var VFIELD = { model: "model", ownReturn: "ownReturn", fromToday: "fromToday", taxCountry: "country" };
   // Standard, solange nichts festgelegt ist. Persönliches (PERSONAL) hat keinen, bis dahin gelten die Beispielwerte der Rechner
-  var STD = { model: "cycle", ownReturn: 8, fromToday: false, custom: null, taxCountry: "DE", hold: true, etfReturn: 5, pensionCut: true, pensionRise: 0, pensionStart1: null, pensionStart2: null }, PERSONAL = ["birthYear", "planAge", "need"].concat(RENTE);
+  var STD = { model: "cycle", ownReturn: 8, fromToday: false, custom: null, taxCountry: "DE", hold: true, etfReturn: 5, pensionCut: true, pensionRise: 0, pensionStart1: null, pensionStart2: null, birthMonth: "", birthFirst: false, partnerBirthMonth: "", partnerBirthFirst: false }, PERSONAL = ["birthYear", "planAge", "need"].concat(RENTE);
   function taxOf(c) { var T = BN.calc && BN.calc.fire && BN.calc.fire.TAX; return T && T[c] ? T[c].rate : 26; }
   var busy = false;   // während des Abgleichs
   function yes(x) { return x ? "ja" : "nein"; }
   function given(x) { return +x > 0 ? money(x) : "geschätzt"; }
   function money(x) { return F().money(+x || 0); }
-  function monthTxt(x) { return x ? x.slice(5) + "/" + x.slice(0, 4) : "nach Rentenalter"; }
+  function birthTxt(x) { return MONTHS[+x - 1] || "nicht eingetragen"; }
+  function monthTxt(x) { return x ? x.slice(5) + "/" + x.slice(0, 4) : "berechnet"; }
   var SHOW = {
     model: function (x) { return BN.model.label(x); },
     fromToday: function (x) { return x ? "an" : "aus"; }, hold: function (x) { return x === false ? "entfällt" : "gilt"; },
     custom: function (x) { return x ? "an (Faktor " + F().num(x.factor || 1, 2) + ")" : "aus"; },
     taxCountry: function (x) { var t = BN.calc.fire.TAX[x]; return t ? t.label : x; },
     etfTax: function (x) { return F().num(+x, dec(x, 2)) + "\u00a0%"; }, birthYear: String, planAge: String, need: function (x) { return F().money(x); },
-    pensionStart1: monthTxt, pensionStart2: monthTxt,
+    pensionStart1: monthTxt, pensionStart2: monthTxt, birthMonth: birthTxt, partnerBirthMonth: birthTxt, birthFirst: yes, partnerBirthFirst: yes,
     partner: yes, pensionIndex: yes, pensionCut: yes, pensionHave1: given, pensionHave2: given, partnerBirthYear: String, pensionAge1: String, pensionAge2: String, pension1: money, pension2: money, kv1: money, kv2: money
   };
   function copy(x) { return x && typeof x === "object" ? JSON.parse(JSON.stringify(x)) : x; }
   // Zählt die Angabe bei diesen Eingaben? Ein Bedarf in Kaufkraft eines späteren Jahres ist ein anderer Betrag
   function early(I) {   // Ruhestand vor dem Rentenbeginn?
     var X = function (two) {
-      if (two ? I.pensionStart2 : I.pensionStart1) return 12 * (BN.model.currentYear() + (I.retireAge - I.age)) < BN.rente.begin(I, two);
+      if (BN.rente.startText(I, two)) return 12 * (BN.model.currentYear() + (I.retireAge - I.age)) < BN.rente.begin(I, two);
       return two ? +(I.partnerAge == null ? I.age : I.partnerAge) + (I.retireAge - I.age) < I.pensionAge2 : I.retireAge < I.pensionAge1;
     };
     return +I.pension1 > 0 && X(false) || !!I.partner && +I.pension2 > 0 && X(true); }
@@ -213,6 +230,8 @@
     if (k === "partnerBirthYear") return I[k] != null;
     if (k === "pensionAge1" && I.pensionStart1 || k === "pensionAge2" && I.pensionStart2) return false;   // der Monat geht vor
     if (k === "pensionRise") return !I.pensionIndex && (+I.pension1 > 0 || !!I.partner && +I.pension2 > 0);
+    if (k === "birthMonth" || k === "birthFirst") return !I.pensionStart1 && (k === "birthMonth" || !!I.birthMonth) && (+I.pension1 > 0 || +I.kv1 > 0);
+    if (k === "partnerBirthMonth" || k === "partnerBirthFirst") return !I.pensionStart2 && (k === "partnerBirthMonth" || !!I.partnerBirthMonth) && (+I.pension2 > 0 || +I.kv2 > 0);
     if (k === "pensionAge1" || k === "pensionStart1") return +I.pension1 > 0 || +I.kv1 > 0;
     if (k === "pensionAge2" || k === "pensionStart2") return +I.pension2 > 0 || +I.kv2 > 0;
     if (k === "pensionHave1") return !!I.pensionCut && +I.pension1 > 0;

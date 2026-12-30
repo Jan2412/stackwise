@@ -154,6 +154,7 @@ const ids = l => (l || []).map(x => x.id).join();
   // Gemeinsame Annahmen und eigener Bestand in den Rechnern
   const c = { console, Math, Date, JSON, Object, localStorage: { getItem: () => null, setItem: () => { throw new Error("voll"); }, removeItem: () => {} }, setTimeout, clearTimeout };
   c.window = c; vm.createContext(c); vm.runInContext(CODE, c);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "app", "js", "core", "rente.js"), "utf8"), c);
   vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "app", "js", "core", "calcpage.js"), "utf8"), c);
   const B = c.BN; let mine = 0.4;
   B.ui = { myBtc: () => mine };
@@ -266,6 +267,11 @@ const ids = l => (l || []).map(x => x.id).join();
       const alt = Object.assign({}, load("fire"), { pensionStart1: null }); ok(SH.differs("fire", alt).includes("pensionStart1"), "Plan ohne Rentenbeginn meldet die Abweichung");
       ok(SH.take("fire", alt, ["pension1"]).pensionStart1 === "2053-01", "Übernehmen bringt den Rentenbeginn mit");
       ok(!SH.differs("fire", Object.assign({}, load("fire"), { pensionRise: 1 })).includes("pensionRise") && SH.differs("fire", Object.assign({}, load("fire"), { pensionIndex: false, pensionRise: 1 })).includes("pensionRise"), "Eigene Steigerung zählt nur ohne Inflationsausgleich");
+      // Geburtsmonat (1.55)
+      ["fire", "haushalt"].forEach(id => { Object.assign(B.calc[id].DEFAULTS, { birthMonth: "", birthFirst: false, partnerBirthMonth: "", partnerBirthFirst: false }); B.store.del("in:" + id); }); SH.set({ pensionStart1: null });
+      F = load("fire"); F.birthMonth = "12"; SH.push("fire", "birthMonth", F); ok(load("haushalt").birthMonth === "12" && SH.show("birthMonth", "12") === "Dezember" && SH.show("birthMonth", "") === "nicht eingetragen", "Geburtsmonat gilt in beiden Rechnern");
+      const old = Object.assign({}, load("fire"), { birthMonth: "" }); ok(SH.differs("fire", old).includes("birthMonth") && !SH.differs("fire", old).includes("birthFirst") && SH.take("fire", old, ["pension1"]).birthMonth === "12", "Plan ohne Geburtsmonat meldet es, Übernehmen bringt ihn mit");
+      ok(!SH.differs("fire", Object.assign({}, old, { pensionStart1: "2053-01" })).includes("birthMonth"), "Mit Monat laut Bescheid zählt der Geburtsmonat nicht"); SH.reset(); ok(SH.values().birthMonth === "12", "Zurücksetzen behält den Geburtsmonat");
     }
     B.calc = D0; if (sa) B.store.set("shared:assumptions", sa); else B.store.del("shared:assumptions");
     for (const id in keep) [["in:", 0], ["plan:", 1]].forEach(([p, i]) => keep[id][i] != null ? B.store.set(p + id, keep[id][i]) : B.store.del(p + id));

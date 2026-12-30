@@ -1,3 +1,11 @@
+## 1.57.0
+
+- Neu ist „Was wäre wenn: Rendite und Schwankung“. Rendite und Schwankung (Volatilität) von Bitcoin und ETFs stellst du mit Reglern oder als Zahl ein und siehst gleich daneben, was sich gegenüber deinem Plan ändert. Dein gespeicherter Plan bleibt dabei unverändert.
+- Haushaltsplan (unter „Hält der Plan?“), FIRE-Rechner und Entnahmeplan zeigen, wie oft und bis wann das Geld reicht. Im FIRE-Rechner bleiben Sparrate und Ausstieg dabei wie im Plan.
+- Buy. Borrow. Die. zeigt, wie oft es ohne Margin Call ausgeht, wie oft es zur Liquidation kommt und wie hoch der LTV steigt.
+- Der Sparplan-Rechner zeigt, wie oft am Ende mehr da ist als eingezahlt, und den Wert im schlechten, mittleren und guten Verlauf.
+- Beide Seiten rechnen mit denselben Zufallsverläufen. Hast du etwas verglichen, steht der Satz dazu auch im Bericht.
+
 ## 1.56.0
 
 - Haushaltsplan, „Hält der Plan?“: Neu ist „Und wenn der Kurs schwankt?“. Auf Knopfdruck rechnet Stackwise aus, um wie viel Prozent der Bitcoin-Trend im Jahr steigen muss, damit das Geld trotz Schwankungen in 80 % der Verläufe reicht. Bisher stand dort nur die nötige Rendite bei jedes Jahr gleichem Anstieg.

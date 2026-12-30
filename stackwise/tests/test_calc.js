@@ -712,7 +712,7 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
   const kv = r(Object.assign({}, arm, { cutPct: 20, kv1: 300 })), q = kv.rows.find(x => x.cut > 0 && x.kv > 0); near(q.need - q.kv, 12 * 3000 * q.defl * 0.8, 1e-9, "Sparen: Krankenversicherung bleibt");
   // Vergleich der Höchstanteile
   const U = BN.umschichten, V = U.variants(Object.assign({}, H.DEFAULTS, b, { btcShift: "step", btcMax: 60 }));
-  ok(V.length === 11 && V[0].mode === "off" && V.filter(v => v.max === 60).length === 2 && U.variants(b).length === 9, "Vergleich: eigener Höchstanteil kommt dazu", V.map(v => v.max));
+  ok(V.length === 12 && V[11].mode === "need" && V[0].mode === "off" && V.filter(v => v.max === 60).length === 2 && U.variants(b).length === 10, "Vergleich: eigener Höchstanteil kommt dazu", V.map(v => v.max));
   V.slice(0, 5).forEach(v => { v.res = U.rate(v.I, 300); }); ok(V.slice(0, 5).every(v => v.res.rate >= 0 && v.res.rate <= 1 && v.res.byTrend.length === 3), "Vergleich: Quoten");
   const L = [0.27, 0.36, 0.37, 0.30].map((x, i) => ({ max: [100, 70, 50, 30][i], mode: i ? "retire" : "off", res: { rate: x, byTrend: [0, 0.1, 0.8] } }));
   ok(U.best(L).max === 70 && U.verdict(b, L).includes("70"), "Vergleich: fast gleich gut heißt höherer Anteil"); L[0].res.rate = 0.36; ok(U.best(L).mode === "off" && U.verdict(b, L).includes("bringt hier nichts"), "Vergleich: ohne spürbaren Vorteil keine Grenze");
@@ -736,6 +736,26 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
   const P = BN.sim.strict(40), l = []; for (let p = 0; p < 2000; p++) l.push(Math.log(BN.sim.pathEtf(P, p).bond[cy + 5])); const mu = l.reduce((a, q) => a + q, 0) / 2000; ok(Math.abs(mu) < 0.005 && Math.abs(Math.sqrt(l.reduce((a, q) => a + (q - mu) * (q - mu), 0) / 2000) - 0.06) < 0.004, "Anleihen: 6 % Schwankung", mu);
   const U = BN.umschichten, V = U.variants(Object.assign({}, H.DEFAULTS, b, { btcShift: "step", shiftTo: "cash", calmReturn: 1 })), O = U.others(V[1]); ok(U.others(V[0]).length === 0 && O.map(q => q.to).join() === "etf,bond" && O[1].I.calmReturn === null && V[1].I.shiftTo === "cash", "Vergleich: die beiden anderen Ziele");
   O.forEach((q, k) => { q.res = { rate: 0.3 + k / 10 }; }); ok(/Tagesgeld\. Mit ETFs wären es 30.%, mit Anleihen 40.%\./.test(U.aims(V[1], O)), "Vergleich: Satz zu den Zielen", U.aims(V[1], O));
+}
+
+// ---------------------------------------------------------------- Haushaltsplan: Umschichten nach Bedarf
+{
+  const H = BN.calc.haushalt, cy = m.currentYear(), X = cy + 10, b = { birthYear: cy - 41, retireAge: 51, planAge: 90, btc: 4, btcSave: 0, etf: 100000, etfSave: 0, etfReturn: 6, need: 3000, rent: 0, pension1: 0, inflation: 2, model: "own", ownReturn: 5, taxEtf: 0, partner: false, btcShift: "need" };
+  const r = o => H.run(Object.assign({}, b, o)), at = (q, y) => q.rows.find(x => x.year === y), out = x => 1 - (x.btc + x.btcSold) * x.price / x.wealthBefore, S = H.secureShare;
+  near(S(100, 100), 0.8, 1e-12, "Nach Bedarf: Vermögen genau ausreichend"); near(S(50, 100), 0.4, 1e-12, "Nach Bedarf: halb gedeckt, halb so viel"); near(S(400, 100), 0.2, 1e-12, "Nach Bedarf: Überschuss bleibt in Bitcoin"); ok(S(100, 0) === 0 && S(0, 100) === 0, "Nach Bedarf: nichts nötig, nichts umschichten");
+  // Nötiger Betrag im ersten Ruhestandsjahr: 40 Jahre lang 36.000 € in heutiger Kaufkraft, mit 1 % real abgezinst
+  const need = y => { let s = 0; for (let k = Math.max(y, X); k <= cy + 49; k++) s += 36000 / Math.pow(1.01, k - y); return s; };
+  for (const btc of [1.5, 4, 12]) for (const y of [cy + 1, X]) { const x = at(r({ btc, etf: 0 }), y), R = need(y) * Math.pow(1.02, y - cy); if (x.shift > 0) near(out(x), S(x.wealthBefore, R), 1e-9, "Nach Bedarf: Anteil bei " + btc + " BTC im Jahr " + y); near(x.secured, out(x) * x.wealthBefore / R, 1e-9, "Nach Bedarf: abgesicherter Teil"); }
+  ok(at(r({ etf: 0 }), cy + 1).shift > 0, "Nach Bedarf: beginnt im nächsten Jahr");
+  ok(r({ pension1: 9000, pensionAge1: 41 }).totals.shift === 0 && at(r({ pension1: 9000, pensionAge1: 41 }), X).secured === null, "Nach Bedarf: Rente deckt alles, Bitcoin bleibt");
+  const first = o => at(r(Object.assign({ etf: 0 }, o)), cy + 1).secured, share = o => { const x = at(r(Object.assign({ etf: 0, btc: 1.5 }, o)), cy + 1); return out(x); };
+  ok(share({ etfSave: 1500 }) > share({}) && share({ events: [{ type: "ausgabe", year: cy + 3, amount: 100000 }] }) < share({}) && share({ events: [{ type: "einnahme", year: cy + 3, amount: 100000 }] }) > share({}), "Nach Bedarf: Sparraten, Ausgaben und Einnahmen zählen mit", [share({}), first({})]);
+  ok(share({ etfSave: 1500, events: [{ type: "pause", year: cy + 1, to: cy + 9 }] }) - share({}) < 1e-9, "Nach Bedarf: Sparpause zählt mit");
+  const sale = { sellHome: true, homeValue: 400000, sellWhen: "year", homeRent: 0 }; ok(share(Object.assign({ sellYear: cy + 5 }, sale)) > share({}), "Nach Bedarf: Hausverkauf zählt mit");
+  ok(JSON.stringify(r({ btcShift: "step" }).rows) === JSON.stringify(H.run(Object.assign({}, b, { btcShift: "step" })).rows) && at(r({ btcShift: "step" }), X).secured === undefined, "Fester Anteil: ohne Angabe zur Absicherung");
+  const c = r({ etf: 0, shiftTo: "cash" }); ok(c.rows.some(x => x.calmValue > 0) && c.rows.every(x => x.wealth > -1e-6), "Nach Bedarf: auch in Tagesgeld");
+  const U = BN.umschichten, L = [["off", 100, 0.3], ["retire", 50, 0.4], ["need", "need", 0.45]].map(([mode, max, rate]) => ({ mode, max, I: b, res: { rate, byTrend: [0, 0.2, 0.9] } }));
+  ok(U.best(L).mode === "need" && U.verdict(b, L).startsWith("Am besten trägt das Umschichten nach Bedarf"), "Vergleich: nach Bedarf"); L[2].res.rate = 0.41; ok(U.best(L).max === 50, "Vergleich: nach Bedarf nur mit spürbarem Vorsprung");
 }
 
 // ---------------------------------------------------------------- Haushaltsplan: Nebenverdienst und Tabelle „Wann reicht es wie sicher?“

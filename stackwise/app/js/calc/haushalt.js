@@ -16,7 +16,8 @@
     retireAge: 58, need: 5000, planAge: 92,
     model: "cycle", ownReturn: 8, fromToday: false, cur: "EUR", inflation: 2,
     taxIncome: 0, taxEtf: null, etfTaxSeen: true, taxBtc: 0, hold: true,   // taxEtf null = ohne; die Seite setzt den gemeinsamen Satz ein
-    // Bitcoin über btcMax % des Vermögens umschichten: "off", "retire" = ab dem Ruhestand, "step" = ab btcFrom Jahr für Jahr bis dahin
+    // Bitcoin über btcMax % des Vermögens umschichten: "off", "retire" = ab dem Ruhestand, "step" = ab btcFrom Jahr für Jahr bis dahin,
+    // "need" = ohne festen Anteil, so viel wie zur Absicherung des Bedarfs passt (SECURE)
     btcShift: "off", btcMax: 50, btcFrom: null,
     // Ziel: "etf", "cash" = Tagesgeld, "bond" = Anleihen. calmReturn = Zinsen im Jahr vor Steuern, null = CALM des Ziels
     shiftTo: "etf", calmReturn: null,
@@ -49,6 +50,13 @@
   function calmRate(I) { return I.calmReturn == null || I.calmReturn === "" ? CALM[I.shiftTo] || 0 : +I.calmReturn; }
   // Steuer auf Zinsen (0 bis 1): Satz der ETF-Steuer ohne Teilfreistellung
   function calmTax(I) { return Math.min(1, (+I.taxEtf || 0) / 100 / (I.etfTf ? TF : 1)); }
+
+  /* Umschichten nach Bedarf: nötig = was bis Planende nach Renten, Miete und künftigen Sparraten noch zu zahlen ist, wenn es real % über der Inflation wächst.
+     Reicht das Vermögen dafür, liegen share davon außerhalb von Bitcoin. Reicht es noch nicht, ist es entsprechend weniger: Dann braucht der Plan
+     das Wachstum. Regel und Werte sind im strengen Zufallstest gewählt, sie trugen bei verschiedenen Plänen meist besser als ein fester Anteil. */
+  var SECURE = { share: 0.8, real: 1 };
+  // Anteil des Vermögens W, der bei nötigem Betrag R außerhalb von Bitcoin liegen soll
+  function secureShare(W, R) { return !(R > 0) || !(W > 0) ? 0 : SECURE.share * Math.min(W / R, R / W); }
 
   var TIGHT = 2;   // Rendite über der Inflation, mit der ein Jahr als knapp gilt
 
@@ -116,14 +124,15 @@
     }
     /* Höchstanteil von Bitcoin am 1.1. des Jahres y, 1 = keine Grenze. Schrittweise sinkt er ab from in gleichen Schritten bis zum ersten Ruhestandsjahr.
        Umgeschichtet wird nur, was darüber liegt: verkaufen, Steuer zahlen, den Rest ins Ziel. Zurückgekauft wird nie. */
-    var shiftOn = I.btcShift === "retire" || I.btcShift === "step", max = Math.max(0, Math.min(100, +I.btcMax || 0)) / 100, from = Math.min(retireYear, +I.btcFrom || y0);
-    function cap(y) {
+    var byNeed = I.btcShift === "need", shiftOn = byNeed || I.btcShift === "retire" || I.btcShift === "step", max = Math.max(0, Math.min(100, +I.btcMax || 0)) / 100, from = Math.min(retireYear, +I.btcFrom || y0);
+    function cap(y, W) {
       if (!shiftOn) return 1;
+      if (byNeed) return 1 - secureShare(W, goal[y] * Math.pow(inf, y - cy));
       if (y >= retireYear) return max;
       return I.btcShift === "step" && y >= from ? 1 - (1 - max) * (y - from + 1) / (retireYear - from + 1) : 1;
     }
     function shift(row, y, P) {
-      var c = cap(y); if (c >= 1 || !(P > 0)) return;
+      var c = cap(y, row.wealthBefore); if (c >= 1 || !(P > 0)) return;
       // erst der ältere Bestand, dann Käufe ohne Haltefrist. x so, dass der Anteil nach der Steuer genau c ist
       [[btc, btcBas, tB], [bN, basN, m.HOLD.rate / 100]].forEach(function (p, k) {
         var B = (btc + bN) * P, V = p[0] * P, over = B - c * (B + etf + oth + calm); if (!(over > 1e-6) || !(V > 0)) return;
@@ -143,16 +152,24 @@
     var hasLoan = !!BN.kredit && BN.kredit.active(I);
     /* Knappe Jahre: Das Vermögen am 1.1. reicht nicht für alles, was bis Planende nach Renten und Miete noch zu zahlen ist, wenn es nur mit der
        Inflation und TIGHT % im Jahr darüber wächst. left[y] = dafür nötiges Vermögen in heutiger Kaufkraft. */
-    var cutK = Math.max(0, Math.min(100, +I.cutPct || 0)) / 100, left = null;
-    if (cutK > 0) {
-      left = {}; left[endYear + 1] = 0;
-      for (var z = endYear; z >= retireYear; z--) {
+    var cutK = Math.max(0, Math.min(100, +I.cutPct || 0)) / 100, left = cutK > 0 ? required(TIGHT, retireYear) : null, goal = byNeed ? required(SECURE.real, y0) : null;
+    // Nötiges Vermögen am 1.1. je Jahr ab first bei real % über der Inflation. Vor dem Ruhestand zählen künftige Sparraten und Einnahmen dagegen
+    function required(real, first) {
+      var left = {}; left[endYear + 1] = 0;
+      for (var z = endYear; z >= first; z--) {
+        if (z < retireYear) {
+          var dv = Math.pow(inf, z - cy), sv = 12 * Math.pow(sInc, z - cy) * ((+I.etfSave || 0) + (+I.btcSave || 0) + (partner ? +I.partnerBtcSave || 0 : 0)), out = sale && z >= sale.year ? homeRent(z) - homeCost(z) - (BN.kredit ? BN.kredit.freed(I, z, endYear) : 0) - 12 * Math.max(0, +I.homeFundSave || 0) : 0;
+          for (k = 0; k < EL; k++) { if (ev[k].type === "pause" && z >= ev[k].year && z <= (ev[k].to || ev[k].year)) sv = 0; else if (z === +ev[k].year) out += ev[k].type === "ausgabe" ? +ev[k].amount : ev[k].type === "einnahme" ? -ev[k].amount : 0; }
+          var nx = left[z + 1]; if (sale && z + 1 === sale.year) nx -= sale.net / (dv * inf);
+          left[z] = Math.max(0, nx / (1 + real / 100) + (out - sv) / dv); continue;
+        }
         var dz = Math.pow(inf, z - cy), pz = BN.rente.year(I, z, retireYear), nz = I.need, xz = 0;
         for (k = 0; k < EL; k++) { if (ev[k].type === "bedarf" && z >= ev[k].year) nz = +ev[k].amount; else if (ev[k].type === "ausgabe" && z === +ev[k].year) xz += +ev[k].amount; }
         var lz = hasLoan ? BN.kredit.due(I, z, retireYear, endYear) : 0;
         var later = left[z + 1]; if (sale && z + 1 === sale.year) later = Math.max(0, later - sale.net / (dz * inf));   // der Erlös kommt erst noch
-        left[z] = later / (1 + TIGHT / 100) + Math.max(0, 12 * nz + (lz + homeRent(z) - homeCost(z) + pz.kv - pz.p1 - pz.p2 - 12 * I.rent * (I.rentIndex ? dz : 1) * (1 - tI)) / dz - side(z)) + xz / dz;
+        left[z] = later / (1 + real / 100) + Math.max(0, 12 * nz + (lz + homeRent(z) - homeCost(z) + pz.kv - pz.p1 - pz.p2 - 12 * I.rent * (I.rentIndex ? dz : 1) * (1 - tI)) / dz - side(z)) + xz / dz;
       }
+      return left;
     }
     // Vom laufenden Jahr zählen nur die restlichen Monate, bei Sparraten und Rendite.
     // Es erzeugt keine Zeile; Bitcoin wird zum heutigen Kurs gekauft.
@@ -181,6 +198,7 @@
       }
       row.wealthBefore = (btc + bN) * P + etf + oth + calm;   // Stand am 1.1.
       if (shiftOn && y > cy) shift(row, y, P);
+      if (byNeed && y > cy) row.secured = goal[y] > 0 ? (etf + oth + calm) / (goal[y] * defl) : null;   // so viel vom nötigen Betrag liegt außerhalb von Bitcoin
       // Jahresfaktor des ruhigen Ziels nach Steuer auf die Zinsen, bei Anleihen im Zufallstest mit Kursschwankung
       var halfC = calm > 0 ? Math.sqrt((1 + rC * (1 - tC)) * (swing && swing[y] || 1)) : 1;
       var half, halfO, spend = oneOff;   // einmalige Ausgaben auch in der Ansparphase aus den Töpfen
@@ -241,5 +259,5 @@
     };
   }
 
-  BN.calc.haushalt = { restMonths: restMonths, DEFAULTS: DEFAULTS, CALM: CALM, calmRate: calmRate, calmTax: calmTax, run: run, homeAt: homeAt, draw: draw, upgrade: upgrade };
+  BN.calc.haushalt = { restMonths: restMonths, DEFAULTS: DEFAULTS, CALM: CALM, SECURE: SECURE, secureShare: secureShare, calmRate: calmRate, calmTax: calmTax, run: run, homeAt: homeAt, draw: draw, upgrade: upgrade };
 })(typeof window !== "undefined" ? window : globalThis);

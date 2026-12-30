@@ -1,3 +1,10 @@
+## 1.54.0
+
+- Haushaltsplan: Neu ist „Nach Bedarf“ beim Umschichten aus Bitcoin, ganz ohne festen Anteil. Der Plan rechnet jedes Jahr aus, wie viel Geld nach Renten, Miete und künftigen Sparraten bis zum Planende noch nötig ist. Je näher dein Vermögen daran liegt, desto mehr schichtet er um. Was darüber hinausgeht, bleibt in Bitcoin.
+- Haushaltsplan: Beim Ergebnis steht, wie viel vom nötigen Geld zum Ruhestand außerhalb von Bitcoin liegt.
+- Haushaltsplan: „Wie viel Bitcoin im Ruhestand?“ vergleicht „nach Bedarf“ mit den festen Höchstanteilen. Im Stress-Test ist es auch ein Hebel.
+- Ohne „Nach Bedarf“ ändert sich an deinen Ergebnissen nichts.
+
 ## 1.53.0
 
 - Haushaltsplan: Beim Umschichten aus Bitcoin kannst du jetzt wählen, wohin das Geld geht: in ETFs wie bisher, in Tagesgeld oder in Anleihen. Die Zinsen kannst du ändern, vorgegeben sind 2 % und 3 % vor Steuern. Versteuert werden sie jedes Jahr. Im Ruhestand gibt der Plan dieses Geld als Erstes aus, damit dein ETF-Depot länger weiterwachsen kann.

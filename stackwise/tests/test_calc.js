@@ -1212,6 +1212,21 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
     ok(x.ok && x.perYear < k && early > k && t.includes("Unteres Band") && t.includes(early.toFixed(1)) && t.includes(k > 0 ? x.perYear.toFixed(1) : "?"), "Hält der Plan: Erklärung bei kleinerer Durchschnittsrendite", [x.ok, x.perYear, k, early, t]);
     ok(P.whyLess(l, 5, cy + 10) === "" && P.whyLess(l, null, cy + 10) === "", "Hält der Plan: sonst keine Erklärung"); BN.fmt = fm;
   }
+  { // Nötige Rendite mit Schwankungen: dieselbe Grenze wie beim direkten Auszählen, auch beim Umschichten nach Bedarf
+    const N = 300, all = (I, k = 100) => { const s = P.shaky(I, N); let g = 0; while (s.step(k)) if (++g > 1e4) throw new Error("endlos"); return s.res; };
+    const share = (I, r) => { const W = BN.sim.strict(H.run(I).endYear - cy); let c = 0; for (let p = 0; p < N; p++) if (H.run(I, BN.sim.steadyOverride(W, p, r), BN.sim.pathEtf(W, p)).ok) c++; return c / N; };
+    for (const I of [base, { ...base, btcShift: "need" }]) {
+      const x = all(I);
+      ok(share(I, x.rate) >= P.GOAL && share(I, x.rate - 0.1) < P.GOAL, "Mit Schwankungen: nötige Rendite ist die Grenze", [x, share(I, x.rate), share(I, x.rate - 0.1)]);
+      ok(x.calm === P.needed(I) && Math.abs(x.calmRate - share(I, x.calm)) < 1e-12 && x.calmRate < P.GOAL && x.rate > x.calm, "Mit Schwankungen: Quote bei der gleichmäßigen Rendite", x);
+      ok(JSON.stringify(all(I, 7)) === JSON.stringify(x), "Mit Schwankungen: unabhängig von der Schrittgröße");
+    }
+    const no = all({ ...base, need: 1e7 }), any = all({ ...base, need: 0 }); ok(no.rate === null && no.calmRate === null && any.rate === P.LOW, "Mit Schwankungen: Grenzen der Suche", [no, any]);
+    const W = BN.sim.strict(30), v = Array.from({ length: 4000 }, (_, p) => BN.sim.steadyOverride(W, p, 10)[cy + 20]).sort((a, b) => a - b)[2000];
+    near(v, m.priceUSD(cy + 20, { model: "own", own: 10 }), 0.05, "Mit Schwankungen: in der Mitte liegt der gleichmäßige Anstieg");
+    const fm = BN.fmt; BN.fmt = { num: (x, d) => x.toFixed(d) }; const T = (rate, calm, calmRate) => P.shakyText({}, { rate, calm, calmRate });
+    ok(T(20.2, 15.5, 0.42).includes("rund 20\u00a0%") && T(20.2, 15.5, 0.42).includes("nur 42\u00a0%") && T(null, null, null).includes("nicht in 80") && T(0.2, -1, 0.7).includes("so bleibt wie heute") && T(-3, -6, 0.6).includes("höchstens 3\u00a0%") && T(P.LOW, P.LOW, 1).includes("stark fällt"), "Mit Schwankungen: Sätze"); BN.fmt = fm;
+  }
   ok(!P.hasBtc({ btc: 0, btcSave: 0, partner: false, partnerBtc: 1 }) && P.hasBtc({ btc: 0, btcSave: 0, partner: true, partnerBtc: 1 }), "Hält der Plan: Bitcoin des Partners zählt nur mit Partner");
 }
 

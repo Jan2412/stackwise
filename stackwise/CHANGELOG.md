@@ -1,3 +1,9 @@
+## 1.56.0
+
+- Haushaltsplan, „Hält der Plan?“: Neu ist „Und wenn der Kurs schwankt?“. Auf Knopfdruck rechnet Stackwise aus, um wie viel Prozent der Bitcoin-Trend im Jahr steigen muss, damit das Geld trotz Schwankungen in 80 % der Verläufe reicht. Bisher stand dort nur die nötige Rendite bei jedes Jahr gleichem Anstieg.
+- Daneben steht, wie oft das Geld bei dieser gleichmäßigen Rendite reicht, wenn der Kurs schwankt. Bitcoin und ETFs schwanken dabei wie im strengen Zufallstest.
+- Hast du den Wert berechnet, steht er auch im Bericht. An deinen übrigen Ergebnissen ändert sich nichts.
+
 ## 1.55.0
 
 - FIRE-Rechner und Haushaltsplan: Der Rentenbeginn wird jetzt berechnet. Trag bei den Renten deinen Geburtsmonat ein, dann rechnet der Plan mit dem Jahr und dem Rentenalter den ersten Monat mit Rente aus. Das geht für beide Partner und auch unter „Meine Daten“.

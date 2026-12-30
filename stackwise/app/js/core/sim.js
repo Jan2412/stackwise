@@ -73,21 +73,22 @@
     N = N || 10000; H = Math.max(1, Math.min(80, H || 40)); seed = seed || 20261228;
     var m = M(), cy = m.currentYear(), key = [H, N, seed, cy, m.todayDay(), m.D.spot.USD, m.PL.cap].join("|");
     if (strictCache && strictCache.key === key) return strictCache;
-    var S = STRICT, mu = BN.sim.calibrate().mu, r = rng(seed), hi = Math.log(m.PL.cap), W = H + 1, usd = new Float32Array(N * W), etf = new Float32Array(N * W), trend = new Float32Array(N), bond = new Float32Array(N * W), rb = rng(seed + 1), grow = [], k;
+    var S = STRICT, mu = BN.sim.calibrate().mu, r = rng(seed), hi = Math.log(m.PL.cap), W = H + 1, usd = new Float32Array(N * W), etf = new Float32Array(N * W), shake = new Float32Array(N * W), trend = new Float32Array(N), bond = new Float32Array(N * W), rb = rng(seed + 1), grow = [], k;
     var f0 = Math.log(m.fairUSD(m.todayDay())), x0 = Math.log(m.D.spot.USD) - f0, own = Math.sqrt(1 - S.rho * S.rho);
     for (k = 0; k < W; k++) grow.push(Math.log(m.fairUSD(m.jan1(cy + k))) - f0);
     for (k = 0; k < N * W; k++) bond[k] = Math.exp(S.bond * normal(rb));   // eigener Zufall, damit die übrigen Verläufe gleich bleiben
     for (var p = 0; p < N; p++) {
-      var g = trend[p] = r(), x = x0, o = p * W; usd[o] = m.D.spot.USD;
+      var g = trend[p] = r(), x = x0, s = 0, o = p * W; usd[o] = m.D.spot.USD;
       for (k = 1; k <= W; k++) {
         var tb = studentT4(r), te = S.rho * tb + own * studentT4(r);
         etf[o + k - 1] = Math.max(S.min, Math.min(S.max, Math.exp(S.etf * te)));   // der Schritt zum 1.1. des Jahres cy + k fällt in das Jahr davor
         if (k === W) break;
         x = Math.min(hi, mu + S.phi * (x - mu) + S.sigma * tb);
+        shake[o + k] = s = S.phi * s + S.sigma * tb;
         usd[o + k] = Math.exp(f0 + g * grow[k] + x);
       }
     }
-    strictCache = { key: key, N: N, H: H, W: W, startYear: cy, usd: usd, etf: etf, bond: bond, trend: trend };
+    strictCache = { key: key, N: N, H: H, W: W, startYear: cy, usd: usd, etf: etf, bond: bond, trend: trend, shake: shake };
     return strictCache;
   }
   // ETF-Faktoren des Pfads p je Jahr, null ohne Schwankung. bond darin = Faktoren für Anleihen
@@ -102,6 +103,13 @@
   function pathOverride(P, p) {
     var o = {}, base = p * P.W;
     for (var k = 0; k < P.W; k++) o[P.startYear + k] = P.usd[base + k];
+    return o;
+  }
+  /* Dieselben Schwankungen wie im strengen Verlauf p, aber mit festem Trend: Er steigt vom heutigen Kurs aus jedes Jahr um rate %.
+     Die Hälfte der Kurse liegt also über diesem Trend, die Hälfte darunter. */
+  function steadyOverride(P, p, rate) {
+    var o = {}, base = p * P.W, m = M();
+    for (var k = 0; k < P.W; k++) o[P.startYear + k] = m.D.spot.USD * (k ? m.ownFactor(rate, m.jan1(P.startYear + k) - m.todayDay()) * Math.exp(P.shake[base + k]) : 1);
     return o;
   }
   function percentiles(P, qs) {
@@ -141,5 +149,5 @@
     return out;
   }
 
-  BN.sim = { rng: rng, calibrate: calibrate, paths: paths, strict: strict, STRICT: STRICT, pathEtf: pathEtf, pathOverride: pathOverride, percentiles: percentiles, run: run };
+  BN.sim = { rng: rng, calibrate: calibrate, paths: paths, strict: strict, STRICT: STRICT, pathEtf: pathEtf, pathOverride: pathOverride, steadyOverride: steadyOverride, percentiles: percentiles, run: run };
 })(typeof window !== "undefined" ? window : globalThis);

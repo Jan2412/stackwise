@@ -42,12 +42,13 @@
   /* Dasselbe mit Schwankungen: kleinste Rendite, um die der Bitcoin-Trend jedes Jahr steigen muss, damit das Geld in GOAL der Verläufe reicht.
      Bitcoin, ETFs und Anleihen schwanken wie im strengen Zufallstest, nur der Trend ist fest statt zufällig (BN.sim.steadyOverride).
      Gesucht wird durch Halbieren auf 0,1 genau. Reicht ein Verlauf bei einer Rendite, reicht er auch bei jeder höheren, deshalb zählt jeder
-     Schritt nur die Verläufe weiter, bei denen das noch offen ist. calm = nötige Rendite ohne Schwankungen, dazu die Quote genau dort.
+     Schritt nur die Verläufe weiter, bei denen das noch offen ist. Bei dynamischen Ausgaben stimmt das nicht immer, weil gute Jahre die Ausgaben
+     erhöhen: Dort zählt jeder Schritt alle Verläufe. calm = nötige Rendite ohne Schwankungen, dazu die Quote genau dort.
      step(k) rechnet höchstens k Verläufe und gibt true zurück, solange etwas fehlt. Danach steht in res { rate, calm, calmRate }, Grenzen wie bei needed */
   var GOAL = 0.8;
   function shaky(I, n) {
     var H = BN.calc.haushalt, P = BN.sim.strict(H.run(I).endYear - BN.model.currentYear()), N = Math.min(n || BN.umschichten.N, P.N), want = Math.ceil(GOAL * N);
-    var lo = LOW * 10 - 1, hi = HIGH * 10 + 1, open = [], sure = 0, yes = [], no = [], i = 0, mid, calm = needed(I), hits = 0, j = calm == null ? N : 0, S = { res: null, done: 0 };
+    var lo = LOW * 10 - 1, hi = HIGH * 10 + 1, open = [], sure = 0, yes = [], no = [], i = 0, mid, calm = needed(I), hits = 0, j = calm == null ? N : 0, S = { res: null, done: 0 }, dyn = H.isDyn(I);
     for (var p = 0; p < N; p++) open.push(p);
     var good = function (p, rate) { return H.run(I, BN.sim.steadyOverride(P, p, rate), BN.sim.pathEtf(P, p)).ok; };
     S.step = function (k) {
@@ -55,7 +56,7 @@
         if (hi - lo > 1) {
           if (i === 0) mid = Math.round((lo + hi) / 2);
           if (i < open.length) { (good(open[i], mid / 10) ? yes : no).push(open[i]); i++; }
-          if (i >= open.length) { if (sure + yes.length >= want) { hi = mid; open = yes; } else { lo = mid; sure += yes.length; open = no; } yes = []; no = []; i = 0; }
+          if (i >= open.length) { var hit = sure + yes.length >= want; if (hit) hi = mid; else lo = mid; if (dyn) open = yes.concat(no); else if (hit) open = yes; else { sure += yes.length; open = no; } yes = []; no = []; i = 0; }
         } else if (j < N) { if (good(j, calm)) hits++; j++; }
         else { S.res = { rate: hi > HIGH * 10 ? null : hi / 10, calm: calm, calmRate: calm == null ? null : hits / N }; return false; }
         S.done++;

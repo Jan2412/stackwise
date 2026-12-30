@@ -8,7 +8,7 @@ const vm = require("vm"), fs = require("fs"), path = require("path");
 const APP = path.join(__dirname, "..", "app");
 const FILES = ["data/prices.js", "data/market.js", "data/chronik.js", "data/bip39.js", "js/core/model.js", "js/core/rente.js", "js/core/sim.js", "js/core/market.js",
   "js/core/indicators.js", "js/core/analysis.js", "js/core/toolcalc.js", "js/core/ledger.js", "js/core/csvimport.js",
-  "js/calc/bbd.js", "js/calc/dca.js", "js/calc/fire.js", "js/calc/entnahme.js", "js/calc/haushalt.js", "js/core/planhalt.js", "js/core/umschichten.js", "js/core/waswaere.js", "js/core/sicherheit.js", "js/core/hausverkauf.js", "js/calc/smartdca.js", "js/core/vermoegen.js", "js/core/kredit.js", "js/core/anlageplan.js", "js/core/prognose.js", "js/core/rendite.js", "js/core/etfsteuer.js", "js/core/plantarget.js", "js/core/calcpage.js", "js/core/pdf.js", "js/core/notfall.js"];
+  "js/calc/bbd.js", "js/calc/dca.js", "js/calc/fire.js", "js/calc/entnahme.js", "js/calc/haushalt.js", "js/core/planhalt.js", "js/core/umschichten.js", "js/core/waswaere.js", "js/core/sicherheit.js", "js/core/hausverkauf.js", "js/core/dynamik.js", "js/calc/smartdca.js", "js/core/vermoegen.js", "js/core/kredit.js", "js/core/anlageplan.js", "js/core/prognose.js", "js/core/rendite.js", "js/core/etfsteuer.js", "js/core/plantarget.js", "js/core/calcpage.js", "js/core/pdf.js", "js/core/notfall.js"];
 
 const ctx = { console, Math, Date };
 ctx.window = ctx; ctx.self = ctx;
@@ -790,6 +790,37 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
   const fmt0 = BN.fmt; BN.fmt = Object.assign({}, fmt0, { money: String });
   V.forEach(v => { v.res = { rate: v.age >= 55 && v.f === 1 ? 0.81 : 0.45 }; }); ok(S.verdict(J, V).includes("in 45\u00a0% der Verläufe") && S.verdict(J, V).includes("ab 55 beim vollen Bedarf"), "Tabelle: Satz nennt das erste Alter ab 80 %", S.verdict(J, V));
   V.forEach(v => { v.res = { rate: 0.4 }; }); ok(S.verdict(J, V).includes("erreicht keine Kombination"), "Tabelle: 80 % nicht erreichbar"); BN.fmt = fmt0;
+}
+
+// ---------------------------------------------------------------- Haushaltsplan: dynamische Entnahme
+{
+  const H = BN.calc.haushalt, D = BN.dynamik, cy = m.currentYear(), X = cy + 1, b = { birthYear: cy - 60, age: 60, retireAge: 61, planAge: 90, btc: 0, btcSave: 0, etf: 900000, etfSave: 0, etfReturn: 5, need: 5000, rent: 0, pension1: 1500, kv1: 200, taxEtf: 0, partner: false };
+  const r = o => H.run(Object.assign({}, b, o)), dy = o => r(Object.assign({ spendMode: "dyn", dynMin: 4000 }, o)), ret = q => q.rows.filter(x => x.retired), eq = (a, c) => JSON.stringify([a.rows, a.totals]) === JSON.stringify([c.rows, c.totals]);
+  ok(eq(r({}), r({ dynMin: 1000, dynMore: 50, dynSwing: 30, dynUse: 0 })), "Fest: Angaben zur dynamischen Entnahme ändern nichts");
+  const a = dy({}), f = ret(a).map(x => x.living);
+  ok(f.every(x => x >= 4000 - 1e-6 && x <= 5000 + 1e-6) && Math.min(...f) < 4999, "Dynamisch: zwischen Mindestbetrag und normalem Betrag", f);
+  ok(a.reachYear > r({}).reachYear && a.reachYear <= r({ need: 4000 }).reachYear, "Dynamisch: reicht länger als fest, nie länger als durchgehend das Minimum", [r({}).reachYear, a.reachYear, r({ need: 4000 }).reachYear]);
+  ok(f.every((x, i) => { const p = i ? f[i - 1] : 5000; return x >= p * 0.9 - 1e-6 && x <= p * 1.1 + 1e-6; }), "Dynamisch: höchstens 10 % Änderung im Jahr, das erste Jahr gegenüber dem Bedarf");
+  ok(Math.abs(ret(dy({ etf: 100000, dynMin: 3000, dynSwing: 5 }))[0].living - 4750) < 1e-6, "Dynamisch: eigene Schwankung begrenzt das erste Jahr");
+  ok(ret(dy({ etf: 100000 })).slice(5).every(x => Math.abs(x.living - 4000) < 1e-6) && dy({ etf: 100000 }).firstGap != null, "Dynamisch: auch ohne Geld nie unter dem Mindestbetrag, die Lücke bleibt sichtbar");
+  const rich = dy({ etf: 6e6, dynMore: 20 }); ok(Math.abs(Math.max(...ret(rich).map(x => x.living)) - 6000) < 1e-6 && ret(dy({ etf: 6e6 })).every(x => x.living === 5000) && dy({ etf: 6e6 }).totals.cutYears === 0, "Dynamisch: nach oben nur mit Aufschlag, höchstens bis dahin");
+  // Von Hand: ohne Renten und mit genau 1 % Rendite über der Inflation trägt das Vermögen einen gleichbleibenden Betrag
+  { const o = { pension1: 0, kv1: 0, inflation: 0, etfReturn: 1, dynSwing: 100, dynMin: 0, etf: 700000 }, q = dy(o), W = ret(q)[0].wealthBefore, n = q.endYear - X + 1; let an = 0; for (let i = 0; i < n; i++) an += Math.pow(1.01, -i); near(ret(q)[0].living, W / an / 12, 1e-9, "Dynamisch: Betrag wie eine Annuität"); ok(q.ok && q.totals.wealthEnd < 0.05 * W, "Dynamisch: Vermögen am Ende fast verbraucht", q.totals.wealthEnd);
+    const k = dy(Object.assign({}, o, { dynUse: 0 })); near(ret(k)[0].living, W * (1 - 1 / 1.01) / 12, 1e-9, "Ohne Kapitalverzehr: nur der reale Ertrag"); near(k.totals.wealthEnd, W, 0.03, "Ohne Kapitalverzehr: Vermögen bleibt erhalten"); }
+  // Die Rente ab 67 bezahlt nicht die Jahre davor
+  { const q = ret(dy({ etf: 250000, pension1: 6000, dynMin: 1000, dynSwing: 100, kv1: 0 })); ok(q[0].living < 4500 && q.find(x => x.age === 68).living === 5000, "Dynamisch: spätere Rente zählt erst, wenn sie kommt", q.map(x => Math.round(x.living))); }
+  const kv = ret(a).find(x => x.kv > 0 && x.cut > 0); near(kv.need - kv.kv, 12 * kv.living * kv.defl, 1e-9, "Dynamisch: Krankenversicherung bleibt"); near(kv.cut, 12 * (5000 - kv.living) * kv.defl, 1e-9, "Dynamisch: gesparter Betrag");
+  ok(eq(dy({ cutPct: 20 }), a), "Dynamisch: Sparen in knappen Jahren zählt nicht doppelt");
+  const ev = ret(dy({ events: [{ type: "bedarf", year: X + 10, amount: 2500 }] })); ok(ev.slice(10).every(x => x.living >= 2000 - 1e-6 && x.living <= 2500 + 1e-6), "Dynamisch: anderer Bedarf ab einem Jahr, Mindestbetrag im selben Verhältnis");
+  ok(H.dynRange({ need: 5000, dynMin: 7000 })[0] === 1 && H.dynRange({ need: 5000, dynMin: null })[0] === 0.8 && !H.isDyn({ spendMode: "dyn", need: 0 }), "Dynamisch: Grenzen");
+  // Vergleich
+  const I = Object.assign({}, H.DEFAULTS, b, { btc: 0.5, dynMin: 4000 }), V = D.variants(I), J = D.job(V, 300); while (J.step(1000));
+  const g = id => V.find(v => v.id === id).res; ok(V.map(v => v.id).join() === "fix,dyn,min" && D.variants(Object.assign({}, I, { cutPct: 20 })).map(v => v.id).join() === "fix,cut,dyn,min" && D.variants(Object.assign({}, I, { dynMin: 5000 })).length === 2, "Vergleich: Spalten");
+  ok(g("fix").rate <= g("dyn").rate && g("dyn").rate <= g("min").rate && g("min").less === g("min").years && Math.abs(g("min").mid - 4000) < 1e-6, "Vergleich: dynamisch liegt zwischen fest und Minimum", V.map(v => v.res));
+  near(g("fix").rate, BN.umschichten.rate(V[0].I, 300).rate, 1e-12, "Vergleich: Quote wie in den anderen Karten");
+  { const K = Object.assign({}, I, { spendMode: "dyn", dynMore: 20, retireAge: 64 }), S = BN.planhalt.shaky(K, 60); while (S.step(500)); const P = BN.sim.strict(H.run(K).endYear - cy), q = x => { let n = 0; for (let p = 0; p < 60; p++) if (H.run(K, BN.sim.steadyOverride(P, p, x), BN.sim.pathEtf(P, p)).ok) n++; return n / 60; };
+    ok(S.res.rate > -50 && q(S.res.rate) >= 0.8 && q(Math.round((S.res.rate - 0.1) * 10) / 10) < 0.8, "Dynamisch: nötige Rendite mit Schwankungen zählt alle Verläufe", S.res); }
+  const l = D.living(r({ etf: 0, kv1: 0 }), 1); ok(l.years === l.less && l.avg > 0 && l.avg < 1500, "Vergleich: ohne Vermögen bleibt nur die Rente", l);
 }
 
 // ---------------------------------------------------------------- Sparen und Ausgeben übers Jahr verteilt: Haushaltsplan, FIRE und Monatsrechnung

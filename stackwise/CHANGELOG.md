@@ -1,3 +1,11 @@
+## 1.58.0
+
+- Haushaltsplan: Neu ist die dynamische Entnahme. Stell unter „Ausgaben im Ruhestand“ von „Fest“ auf „Dynamisch“, dann rechnet der Plan jedes Jahr neu, wie viel das Vermögen zusammen mit Renten und Miete bis zum Planende hergibt, und passt die Ausgaben daran an.
+- Den normalen Betrag und den Mindestbetrag im Monat legst du selbst fest. Unter den Mindestbetrag geht der Plan nie. Auf Wunsch gibt er in guten Jahren auch mehr aus. Einstellen kannst du außerdem, wie stark sich die Ausgaben von Jahr zu Jahr ändern dürfen und wie viel vom Vermögen verbraucht werden darf.
+- Kreditraten, eigene Miete und Krankenversicherung bleiben dabei immer gleich.
+- Die neue Karte „Fest oder dynamisch ausgeben?“ vergleicht beides im strengen Zufallstest. Sie zeigt, wie oft das Geld reicht, was in mittleren und schlechten Verläufen im Monat zum Leben bleibt und in wie vielen Jahren es weniger als der normale Betrag ist.
+- „In knappen Jahren weniger ausgeben“ steht jetzt ebenfalls unter „Ausgaben im Ruhestand“, genau wie der Bedarf. Solange du „Fest“ lässt, ändert sich an deinen Ergebnissen nichts.
+
 ## 1.57.0
 
 - Neu ist „Was wäre wenn: Rendite und Schwankung“. Rendite und Schwankung (Volatilität) von Bitcoin und ETFs stellst du mit Reglern oder als Zahl ein und siehst gleich daneben, was sich gegenüber deinem Plan ändert. Dein gespeicherter Plan bleibt dabei unverändert.

@@ -9,7 +9,7 @@
     etf: 120000, etfSave: 300, etfReturn: 5, other: 0, otherReturn: 2, saveIncrease: 0,
     rent: 650, rentIndex: true,
     sideJob: 0, sideYears: 5,   // Nebenverdienst: netto im Monat (heutige Kaufkraft) in den ersten sideYears Jahren des Ruhestands
-    pension1: 1400, pensionAge1: 67, pensionIndex: true, pensionRise: 0, pensionStart1: null, pensionStart2: null,   // Steigerung ohne Inflationsausgleich in %, Beginn „JJJJ-MM“
+    pension1: 1400, pensionAge1: 67, pensionIndex: true, pensionRise: 0, pensionStart1: null, pensionStart2: null, birthMonth: "", birthFirst: false, partnerBirthMonth: "", partnerBirthFirst: false,   // Steigerung ohne Inflationsausgleich in %, Beginn „JJJJ-MM“
     partner: false, partnerAge: null, partnerBirthYear: null, partnerBtc: 0, partnerBtcSave: 0, pension2: 0, pensionAge2: 67, kv1: 0, kv2: 0,
     pensionHave1: 0, pensionHave2: 0, pensionCut: false,   // Renten bei frühem Ruhestand kürzen (core/rente.js); ohne geöffneten Plan setzt die Seite den gemeinsamen Wert ein
     // partnerAge null = so alt wie du; ist ein Geburtsjahr da, ergibt sich das Alter daraus

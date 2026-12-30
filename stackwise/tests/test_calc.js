@@ -688,6 +688,21 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
   ok(F({}).endValue < F({ pensionRise: 2, exitMode: "fixed", exitYear: F({}).exitYear }).endValue && F({ pensionStart1: "2060-01", exitMode: "fixed", exitYear: 2050 }).rows.find(x => x.year === 2055).pension === 0, "FIRE rechnet mit Steigerung und Beginn");
 }
 
+// ---------------------------------------------------------------- Rentenbeginn aus dem Geburtsmonat
+{
+  const R = BN.rente, cy = m.currentYear(), P = (y, mo, first, o) => Object.assign({ age: cy - y, pensionAge1: 67, pensionAge2: 67, birthMonth: mo && String(mo), birthFirst: !!first }, o), t = (...a) => R.startText(P(...a));
+  ok(t(1985, 12) === "01/2053" && t(1981, 10) === "11/2048" && t(1985, 1) === "02/2052" && t(1985, 1, true) === "01/2052" && t(1985, 12, true) === "12/2052", "Rentenbeginn: Monat nach dem Geburtstag, am Ersten Geborene einen früher");
+  ok(t(1961, 5) === "12/2027" && t(1961, 5, true) === "11/2027" && t(1960, 1) === "06/2026" && t(1963, 12) === "11/2030" && t(1964, 1) === "02/2031", "Rentenbeginn: Jahrgänge vor 1964 nach § 235 SGB VI");
+  ok([1946, 1947, 1958, 1959, 1963, 1964, 1985].map(R.limit).join() === "780,781,792,794,802,804,804", "Regelaltersgrenze je Jahrgang");
+  ok(t(1961, 5, false, { pensionAge1: 66 }) === "06/2027" && t(1961, 5, false, { tax: "AT" }) === "06/2028", "Eigenes Alter und andere Länder: volle Jahre");
+  ok(t(1985, "") === null && R.begin(P(1985, "")) === 12 * 2052 && R.begin(P(1961, "")) === 12 * 2028, "Ohne Geburtsmonat wie bisher ab Januar");
+  ok(t(1985, 6, false, { pensionStart1: "2053-01" }) === "01/2053", "Der Monat laut Bescheid geht vor");
+  const I = P(1985, 6, false, { partner: true, partnerAge: cy - 1981, partnerBirthMonth: "10", pension1: 1500, pension2: 1000, kv1: 300, kv2: 200, inflation: 0, pensionIndex: true }), a = R.year(I, 2048, 2036), b = R.year(I, 2052, 2036);
+  ok(R.startText(I, true) === "11/2048" && a.p2 === 2000 && b.p1 === 9000 && b.kv === 6 * 300, "Beide Partner getrennt, im ersten Jahr nur die Monate ab dem Beginn", [a, b]);
+  const F = o => BN.calc.fire.run(Object.assign({ birthYear: 1985, age: cy - 1985, btc: 0.5, calcMode: "exit", exitMode: "fixed", exitYear: 2050, needMonthly: 3000, pension1: 2500, pensionIndex: false, model: "own", ownReturn: 6 }, o)).rows.find(x => x.year === 2052).pension;
+  near(F({ birthMonth: "6" }), F({}) / 2, 1e-9, "FIRE rechnet mit dem Geburtsmonat");
+}
+
 // ---------------------------------------------------------------- Haushaltsplan: Bitcoin-Anteil begrenzen, in knappen Jahren sparen
 {
   const H = BN.calc.haushalt, cy = m.currentYear(), b = { birthYear: cy - 41, retireAge: 51, planAge: 90, btc: 2, btcSave: 0, etf: 100000, etfSave: 1000, etfReturn: 5, need: 3000, rent: 0, pension1: 1500, model: "median", taxEtf: 0, partner: false }, X = cy + 10;

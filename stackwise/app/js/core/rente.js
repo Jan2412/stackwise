@@ -11,11 +11,24 @@
   /* Rente bei Ruhestand ab Jahr X, pro Monat in heutiger Kaufkraft vor Abzug. Eingetragen ist die Hochrechnung der Renteninformation, die Beiträge
      bis zum Rentenalter annimmt. Mit pensionCut zählt nur, was bis X zusammenkommt: der heute erreichte Anspruch (pensionHave) und davon,
      was bis zum Rentenalter noch dazukäme, der Anteil der Jahre bis X. Die Hochrechnung nimmt gleichbleibende Beiträge an, daher gleichmäßig. */
+  /* Regelaltersgrenze in Monaten nach Geburtsjahr (§§ 35, 235 SGB VI): bis Jahrgang 1946 65 Jahre, 1947 bis 1958 je einen Monat mehr,
+     bis 1963 je zwei, ab 1964 67 Jahre. Eine höhere Grenze ab Jahrgang 1968 ist geplant, aber nicht beschlossen (Stand Dezember 2026). */
+  function limit(born) { return 780 + (born <= 1946 ? 0 : born <= 1958 ? born - 1946 : born <= 1963 ? 12 + 2 * (born - 1958) : 24); }
+  function bornIn(I, two) { return BN.model.currentYear() - +(two && I.partnerAge != null ? I.partnerAge : I.age); }
+  // Rentenalter in Monaten. 67 steht für die Regelaltersgrenze, sie liegt in Deutschland vor Jahrgang 1964 etwas niedriger
+  function ageMonths(I, two) { var a = +(two ? I.pensionAge2 : I.pensionAge1); return a === 67 && (I.tax || "DE") === "DE" ? limit(bornIn(I, two)) : Math.round(12 * a); }
+  /* Beginn aus Geburtsmonat (1 bis 12) und Rentenalter: der Monat nach dem Geburtstag. Wer am Ersten geboren ist, vollendet das Lebensjahr
+     schon am Tag davor und bekommt die Rente einen Monat früher (§ 99 SGB VI, § 187 Abs. 2 BGB). */
+  function due(I, two, month, first) { return 12 * bornIn(I, two) + month - 1 + ageMonths(I, two) + (first ? 0 : 1); }
+  function byBirth(I, two) {
+    var m = +(two ? I.partnerBirthMonth : I.birthMonth); return m >= 1 && m <= 12 ? due(I, two, m, two ? I.partnerBirthFirst : I.birthFirst) : null;
+  }
   /* Rentenbeginn als Zahl der Monate (Jahr × 12 + Monat ab 0). Mit eingetragenem Monat (pensionStart „JJJJ-MM“, steht im Bescheid) zählt genau der,
-     sonst Januar des Jahres, in dem das Rentenalter erreicht wird. */
+     sonst der aus dem Geburtsmonat berechnete, ohne beides Januar des Jahres, in dem das Rentenalter erreicht wird. */
   function begin(I, two) {
     var m = /^(\d{4})-(\d{2})$/.exec((two ? I.pensionStart2 : I.pensionStart1) || "");
-    return m && +m[2] >= 1 && +m[2] <= 12 ? +m[1] * 12 + +m[2] - 1 : 12 * (BN.model.currentYear() + +(two ? I.pensionAge2 : I.pensionAge1) - +(two && I.partnerAge != null ? I.partnerAge : I.age));
+    if (m && +m[2] >= 1 && +m[2] <= 12) return +m[1] * 12 + +m[2] - 1;
+    var b = byBirth(I, two); return b != null ? b : 12 * (bornIn(I, two) + +(two ? I.pensionAge2 : I.pensionAge1));
   }
   // Monate mit Rente im Jahr y
   function months(I, y, two) { return Math.max(0, Math.min(12, 12 * (y + 1) - begin(I, two))); }
@@ -44,8 +57,11 @@
   }
   // Erstes Jahr mit Rente je Person
   function start(I, two) { return Math.floor(begin(I, two) / 12); }
-  // Eingetragener Beginn als „01/2053“, null ohne Eintrag
-  function startText(I, two) { var s = two ? I.pensionStart2 : I.pensionStart1; return /^\d{4}-\d{2}$/.test(s || "") ? s.slice(5) + "/" + s.slice(0, 4) : null; }
+  function text(n) { var m = n % 12 + 1; return (m < 10 ? "0" : "") + m + "/" + Math.floor(n / 12); }   // „01/2053“
+  // Steht der Beginn laut Bescheid fest?
+  function fixed(I, two) { return /^\d{4}-\d{2}$/.test((two ? I.pensionStart2 : I.pensionStart1) || ""); }
+  // Beginn als „01/2053“, eingetragen oder aus dem Geburtsmonat berechnet, sonst null
+  function startText(I, two) { return fixed(I, two) || byBirth(I, two) != null ? text(begin(I, two)) : null; }
 
-  BN.rente = { GKV: GKV, CAREER: CAREER, have: have, pension: pension, year: year, begin: begin, start: start, startText: startText };
+  BN.rente = { GKV: GKV, CAREER: CAREER, have: have, pension: pension, year: year, begin: begin, start: start, startText: startText, fixed: fixed, limit: limit, ageMonths: ageMonths, byBirth: byBirth, due: due, text: text };
 })(typeof window !== "undefined" ? window : globalThis);

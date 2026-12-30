@@ -1,3 +1,10 @@
+## 1.55.0
+
+- FIRE-Rechner und Haushaltsplan: Der Rentenbeginn wird jetzt berechnet. Trag bei den Renten deinen Geburtsmonat ein, dann rechnet der Plan mit dem Jahr und dem Rentenalter den ersten Monat mit Rente aus. Das geht für beide Partner und auch unter „Meine Daten“.
+- Wer am Monatsersten geboren ist, bekommt die Rente einen Monat früher. Dafür gibt es ein eigenes Häkchen.
+- Für die Jahrgänge vor 1964 gilt beim Rentenalter 67 die etwas niedrigere gesetzliche Altersgrenze, sobald der Geburtsmonat eingetragen ist.
+- Ein eingetragener „Rentenbeginn laut Bescheid“ geht weiter vor. Ohne Geburtsmonat ändert sich an deinen Ergebnissen nichts.
+
 ## 1.54.1
 
 - Behoben: Die Seite springt beim Ausfüllen nicht mehr. Das Feld, in dem du gerade bist, bleibt an seiner Stelle, auch wenn darüber oder darunter etwas dazukommt oder wegfällt. Das gilt für alle Rechner, das Gesamtvermögen und „Meine Daten“.

@@ -21,7 +21,7 @@
     saveRate: 500, saveIncrease: 0, inflation: 3, needBase: "today",   // Bedarf in Kaufkraft von heute oder ('retire') des ersten Rentenjahrs
     tax: "DE", taxRate: 26, taxEtf: null, hold: true, costBasis: 0, startTaxFree: true, atAlt: false,   // taxEtf null = üblicher Satz des Landes; costBasis 0 = unbekannt: der ganze Erlös zählt als Gewinn; atAlt = AT: Bestand vor 1.3.2021 gekauft
     etf: 0, etfSave: 0, etfReturn: 5, rent: 0, rentIndex: true,
-    pension1: 0, pensionAge1: 67, pensionIndex: true, pensionRise: 0, pensionStart1: null, pensionStart2: null, taxIncome: 0, kv1: 0,   // gesetzliche Rente und Krankenversicherung bis dahin, wie im Haushaltsplan
+    pension1: 0, pensionAge1: 67, pensionIndex: true, pensionRise: 0, pensionStart1: null, pensionStart2: null, birthMonth: "", birthFirst: false, partnerBirthMonth: "", partnerBirthFirst: false, taxIncome: 0, kv1: 0,   // gesetzliche Rente und Krankenversicherung bis dahin, wie im Haushaltsplan
     partner: false, partnerAge: null, partnerBirthYear: null, pension2: 0, pensionAge2: 67, kv2: 0,
     pensionHave1: 0, pensionHave2: 0, pensionCut: false,
     bufferYears: 0, safety: 1, floorCheck: false,
@@ -174,7 +174,7 @@
   var cache = new Map();
   function keyOf(tag, I, y0, n, fx, extra) {
     return JSON.stringify([tag, extra, I.age, I.btc, I.saveRate, I.saveIncrease, I.need, I.inflation, I.needBase, I.endAge, I.tax, I.taxRate, I.taxEtf, I.hold, I.costBasis, I.startTaxFree, I.atAlt,
-      I.etf, I.etfSave, I.etfReturn, I.rent, I.rentIndex, I.pension1, I.pensionAge1, I.pensionIndex, I.taxIncome, I.kv1, I.partner, I.partnerAge, I.pension2, I.pensionAge2, I.kv2, I.pensionHave1, I.pensionHave2, I.pensionCut, I.pensionRise, I.pensionStart1, I.pensionStart2, I.bufferYears, I.safety, I.floorCheck, I.model, I.ownReturn, I.fromToday, BN.model.PL.floor, I.custom, I.cur, I.events, I.loans, I.loanMode, y0, n, fx, BN.model.D.spot.USD, BN.model.todayDay()]);
+      I.etf, I.etfSave, I.etfReturn, I.rent, I.rentIndex, I.pension1, I.pensionAge1, I.pensionIndex, I.taxIncome, I.kv1, I.partner, I.partnerAge, I.pension2, I.pensionAge2, I.kv2, I.pensionHave1, I.pensionHave2, I.pensionCut, I.pensionRise, I.pensionStart1, I.pensionStart2, I.birthMonth, I.birthFirst, I.partnerBirthMonth, I.partnerBirthFirst, I.bufferYears, I.safety, I.floorCheck, I.model, I.ownReturn, I.fromToday, BN.model.PL.floor, I.custom, I.cur, I.events, I.loans, I.loanMode, y0, n, fx, BN.model.D.spot.USD, BN.model.todayDay()]);
   }
   function remember(key, v) { if (cache.size > 60) cache.clear(); cache.set(key, v); return v; }
   /* Tragfähig = das Geld reicht auch dann, wenn jedes Jahr Sicherheitsfaktor × Bedarf entnommen wird (wie die Referenz).

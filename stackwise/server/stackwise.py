@@ -30,7 +30,7 @@ except Exception:  # pragma: no cover
 
 import vermoegen as VM
 
-VERSION = "1.54.1"
+VERSION = "1.55.0"
 
 
 def env(name, default=""):

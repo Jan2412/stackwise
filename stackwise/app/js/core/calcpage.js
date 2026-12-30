@@ -878,10 +878,10 @@
       return d;
     }
 
-    // Der Plan mit allen Kursannahmen nebeneinander, darunter der Stress-Test. cfg.holds(I, res) → { nodes, lines } oder null
+    // Der Plan mit allen Kursannahmen nebeneinander, darunter der Stress-Test. cfg.holds(I, res) → { nodes, lines, more, extra } oder null
     function holdsCard(I, res) {
       var v = cfg.holds(I, res); if (!v) return null;
-      return h("section", { class: "card holds" }, [h("h2", {}, ["Hält der Plan?"])].concat(v.nodes, cfg.stress ? [h("div", { class: "teaser" }, [h("h3", {}, ["Und wenn der Kurs abstürzt?"])].concat(stressTeaser(I)))] : []));
+      return h("section", { class: "card holds" }, [h("h2", {}, ["Hält der Plan?"])].concat(v.nodes, v.more || [], cfg.stress ? [h("div", { class: "teaser" }, [h("h3", {}, ["Und wenn der Kurs abstürzt?"])].concat(stressTeaser(I)))] : []));
     }
     function stressTeaser(I) {
       var st = BN.stress.overview(cfg, I);
@@ -1372,7 +1372,7 @@
     body.appendChild(h("h3", {}, ["Ergebnis"]));
     var k = cfg.kpis(res, I); body.appendChild(BN.ui.kpis(k)); k.forEach(function (x) { lines.push(x.label + ": " + x.value); });
     var hv = cfg.holds ? cfg.holds(I, res) : null;
-    if (hv) { body.appendChild(h("h3", {}, ["Hält der Plan?"])); hv.nodes.forEach(function (n) { body.appendChild(n); }); lines = lines.concat("", hv.lines, ""); }
+    if (hv) { body.appendChild(h("h3", {}, ["Hält der Plan?"])); hv.nodes.forEach(function (n) { body.appendChild(n); }); if (hv.extra) body.appendChild(h("p", {}, [hv.extra])); lines = lines.concat("", hv.lines, hv.extra || [], ""); }
     if (cfg.stress) {
       var ov = BN.stress.overview(cfg, I);
       body.appendChild(h("h3", {}, ["Stress-Test"]));

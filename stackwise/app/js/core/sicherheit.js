@@ -52,7 +52,7 @@
       }
       box.appendChild(h("p", { role: "status" }, [busy ? "Rechne … " + list.filter(function (v) { return v.res; }).length + " von " + list.length : verdict(I, list)]));
       box.appendChild(table(list));
-      if (!busy) box.appendChild(h("p", { class: "mut sm" }, ["So oft reicht das Geld bis zum Planungsalter, in " + BN.fmt.num(BN.umschichten.N, 0) + " Verläufen, auf etwa einen Punkt genau" + (+I.cutPct > 0 ? " und mit " + BN.fmt.num(+I.cutPct, 0) + "\u00a0% weniger Ausgaben in knappen Jahren" : "") + ". Grün ab " + pct(GOOD) + ", rot unter " + pct(LOW) + ". Alles andere bleibt wie im Plan, bei späterem Ruhestand laufen die Sparraten länger" + (I.pensionCut ? " und die Renten fallen höher aus" : "") + ". Der strenge Test ist bewusst vorsichtig: Bitcoin wächst dort mal gar nicht mehr, mal wie bisher. Das sind Annahmen, keine Prognose."]));
+      if (!busy) box.appendChild(h("p", { class: "mut sm" }, ["So oft reicht das Geld bis zum Planungsalter, in " + BN.fmt.num(BN.umschichten.N, 0) + " Verläufen, auf etwa einen Punkt genau" + (BN.dynamik.note(I) ? " und " + BN.dynamik.note(I) : "") + ". Grün ab " + pct(GOOD) + ", rot unter " + pct(LOW) + ". Alles andere bleibt wie im Plan, bei späterem Ruhestand laufen die Sparraten länger" + (I.pensionCut ? " und die Renten fallen höher aus" : "") + ". Der strenge Test ist bewusst vorsichtig: Bitcoin wächst dort mal gar nicht mehr, mal wie bisher. Das sind Annahmen, keine Prognose."]));
     };
     function start() {
       var list = variants(I); draw(list, true);

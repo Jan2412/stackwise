@@ -21,7 +21,11 @@
     btcShift: "off", btcMax: 50, btcFrom: null,
     // Ziel: "etf", "cash" = Tagesgeld, "bond" = Anleihen. calmReturn = Zinsen im Jahr vor Steuern, null = CALM des Ziels
     shiftTo: "etf", calmReturn: null,
-    cutPct: 0,   // Ausgaben in knappen Jahren um so viel % senken
+    cutPct: 0,   // Ausgaben in knappen Jahren um so viel % senken, zählt nur bei spendMode "fix"
+    /* Ausgaben im Ruhestand: "fix" = immer der Bedarf, "dyn" = jedes Jahr neu aus dem Vermögen, siehe DYN.
+       dynMin = kleinster Betrag im Monat in heutiger Kaufkraft, null = DYN.min mal Bedarf, dynMore = in guten Jahren höchstens so viel % mehr als der Bedarf,
+       dynSwing = größte Änderung gegenüber dem Vorjahr in %, dynUse = Kapitalverzehr: so viel % des Vermögens dürfen bis Planende verbraucht werden */
+    spendMode: "fix", dynMin: null, dynMore: 0, dynSwing: 10, dynUse: 100,
     loans: [], loanMode: "run",   // Kredite aus dem Gesamtvermögen in EUR, siehe core/kredit.js
     /* Selbst bewohnte Immobilie verkaufen und danach zur Miete wohnen. sellWhen: "retire" = zum Ruhestand, "year" = am 1.1. von sellYear.
        homeValue und homeRent (Miete im Monat) heute, homeCost = laufende Kosten als Eigentümer im Monat, die wegfallen (heutige Kaufkraft),
@@ -57,6 +61,15 @@
   var SECURE = { share: 0.8, real: 1 };
   // Anteil des Vermögens W, der bei nötigem Betrag R außerhalb von Bitcoin liegen soll
   function secureShare(W, R) { return !(R > 0) || !(W > 0) ? 0 : SECURE.share * Math.min(W / R, R / W); }
+
+  /* Dynamische Entnahme nach dem Vorbild von Vanguard Dynamic Spending und dessen Erweiterung um einen Kapitalverzehr (Generalized Dynamic Spending):
+     Jedes Jahr wird neu gerechnet, was das Vermögen hergibt, die Änderung zum Vorjahr ist nach oben und unten begrenzt.
+     Dort ist es ein Prozentsatz des Depots. Hier kommen Renten, Miete und Kredite zu verschiedenen Zeiten dazu, deshalb zählt der Anteil des Bedarfs,
+     der sich bis Planende gleichbleibend bezahlen lässt, wenn das Vermögen real % über der Inflation wächst. */
+  var DYN = { min: 0.8, real: 1 };
+  function isDyn(I) { return I.spendMode === "dyn" && +I.need > 0; }
+  // Grenzen als Anteil des Bedarfs [kleinster, größter]. Der Mindestbetrag liegt nie über dem Bedarf
+  function dynRange(I) { return [I.dynMin == null || I.dynMin === "" ? DYN.min : Math.min(1, Math.max(0, +I.dynMin || 0) / I.need), 1 + Math.max(0, +I.dynMore || 0) / 100]; }
 
   var TIGHT = 2;   // Rendite über der Inflation, mit der ein Jahr als knapp gilt
 
@@ -152,7 +165,7 @@
     var hasLoan = !!BN.kredit && BN.kredit.active(I);
     /* Knappe Jahre: Das Vermögen am 1.1. reicht nicht für alles, was bis Planende nach Renten und Miete noch zu zahlen ist, wenn es nur mit der
        Inflation und TIGHT % im Jahr darüber wächst. left[y] = dafür nötiges Vermögen in heutiger Kaufkraft. */
-    var cutK = Math.max(0, Math.min(100, +I.cutPct || 0)) / 100, left = cutK > 0 ? required(TIGHT, retireYear) : null, goal = byNeed ? required(SECURE.real, y0) : null;
+    var dyn = isDyn(I) ? dynamic() : null, pace = 1, cutK = dyn ? 0 : Math.max(0, Math.min(100, +I.cutPct || 0)) / 100, left = cutK > 0 ? required(TIGHT, retireYear) : null, goal = byNeed ? required(SECURE.real, y0) : null;
     // Nötiges Vermögen am 1.1. je Jahr ab first bei real % über der Inflation. Vor dem Ruhestand zählen künftige Sparraten und Einnahmen dagegen
     function required(real, first) {
       var left = {}; left[endYear + 1] = 0;
@@ -170,6 +183,25 @@
         left[z] = later / (1 + real / 100) + Math.max(0, 12 * nz + (lz + homeRent(z) - homeCost(z) + pz.kv - pz.p1 - pz.p2 - 12 * I.rent * (I.rentIndex ? dz : 1) * (1 - tI)) / dz - side(z)) + xz / dz;
       }
       return left;
+    }
+    /* → f(y, W): Anteil des Bedarfs, den das Vermögen W (1.1. des Jahres y, heutige Kaufkraft) bis Planende trägt. Das Geld muss auch in jedem Jahr
+       dazwischen reichen, denn eine spätere Rente oder ein späterer Erlös bezahlt nicht die Jahre davor. */
+    function dynamic() {
+      var A = {}, O = {}, In = {}, v = 1 / (1 + DYN.real / 100), hold = 1 - Math.max(0, Math.min(100, I.dynUse == null ? 100 : +I.dynUse || 0)) / 100;
+      for (var z = retireYear; z <= endYear; z++) {
+        var dz = Math.pow(inf, z - cy), pz = BN.rente.year(I, z, retireYear), nz = I.need, xz = 0, got = sale && z === sale.year ? sale.net : 0;
+        for (k = 0; k < EL; k++) { if (ev[k].type === "bedarf" && z >= ev[k].year) nz = +ev[k].amount; else if (z === +ev[k].year) { if (ev[k].type === "ausgabe") xz += +ev[k].amount; else if (ev[k].type === "einnahme") got += +ev[k].amount; } }
+        A[z] = 12 * nz; In[z] = got / dz;
+        O[z] = ((hasLoan ? BN.kredit.due(I, z, retireYear, endYear) : 0) + homeRent(z) - homeCost(z) + pz.kv - pz.p1 - pz.p2 - 12 * I.rent * (I.rentIndex ? dz : 1) * (1 - tI) + xz) / dz - side(z);
+      }
+      return function (y, W) {
+        var d = 1, a = 0, o = 0, best = Infinity;
+        for (var z = y; z <= endYear; z++) {
+          a += d * A[z]; o += d * (O[z] - (z > y ? In[z] : 0)); d *= v;   // Einnahmen des Jahres y stecken schon in W
+          if (a > 0) best = Math.min(best, (W - o - (z === endYear ? hold * W * d : 0)) / a);
+        }
+        return best;
+      };
     }
     // Vom laufenden Jahr zählen nur die restlichen Monate, bei Sparraten und Rendite.
     // Es erzeugt keine Zeile; Bitcoin wird zum heutigen Kurs gekauft.
@@ -222,7 +254,15 @@
         half = Math.sqrt(rY); halfO = Math.sqrt(1 + rO); etf *= half; oth *= halfO; calm *= halfC;
         var pen = BN.rente.year(I, y, retireYear), idxR = I.rentIndex ? defl : 1;
         row.kv = pen.kv; tot.kv += pen.kv;   // Krankenversicherung bis zur Rente kommt zum Bedarf dazu
+        row.needBase = needBase;   // Bedarf dieses Jahres vor dem Anpassen
         if (left && row.wealthBefore < left[y] * defl) { row.cut = 12 * needBase * defl * cutK; needBase *= 1 - cutK; tot.cut += row.cut; tot.cutYears++; }
+        if (dyn) {   // erst die Grenze zum Vorjahr, dann Mindest- und Höchstbetrag. Vor dem ersten Jahr gilt der Bedarf
+          var sw = Math.max(0, +I.dynSwing || 0) / 100, lim = dynRange(I);
+          pace = Math.max(lim[0], Math.min(lim[1], Math.max(pace * (1 - sw), Math.min(pace * (1 + sw), dyn(y, row.wealthBefore / defl)))));
+          if (pace < 1 - 1e-9) { row.cut = 12 * needBase * defl * (1 - pace); tot.cut += row.cut; tot.cutYears++; }
+          row.pace = pace; needBase *= pace;
+        }
+        row.living = needBase;   // zum Leben im Monat, heutige Kaufkraft; ohne Kredite, eigene Miete und Krankenversicherung
         var need = Math.max(0, 12 * needBase * defl + (row.loan - lump) + row.kv + row.homeRent - homeCost(y));
         row.p1 = pen.p1; row.p2 = pen.p2;
         row.inc2 = 0;   // bis 1.2.1: Partner-Einkommen im Ruhestand; jetzt gehen beide gemeinsam in den Ruhestand
@@ -259,5 +299,5 @@
     };
   }
 
-  BN.calc.haushalt = { restMonths: restMonths, DEFAULTS: DEFAULTS, CALM: CALM, SECURE: SECURE, secureShare: secureShare, calmRate: calmRate, calmTax: calmTax, run: run, homeAt: homeAt, draw: draw, upgrade: upgrade };
+  BN.calc.haushalt = { restMonths: restMonths, DEFAULTS: DEFAULTS, CALM: CALM, SECURE: SECURE, DYN: DYN, isDyn: isDyn, dynRange: dynRange, secureShare: secureShare, calmRate: calmRate, calmTax: calmTax, run: run, homeAt: homeAt, draw: draw, upgrade: upgrade };
 })(typeof window !== "undefined" ? window : globalThis);

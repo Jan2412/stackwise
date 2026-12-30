@@ -615,7 +615,7 @@
       if (cfg.loans) { var lb = loanBlock(res, I); if (lb) el.appendChild(lb); }
       el.appendChild(inputsBlock(I, hero));
       if (cfg.extra) { var x = cfg.extra(res, I, set); if (x) el.appendChild(x); }
-      if (cfg.stress && !hc) el.appendChild(h("section", { class: "card teaser" }, [h("h2", {}, ["Wie belastbar ist dein Plan?"])].concat(stressTeaser(I))));
+      if (cfg.stress && !hc) el.appendChild(h("section", { class: "card teaser" }, [h("h2", {}, ["Wie belastbar ist dein Plan?"])].concat(stressTeaser(I), BN.waswaere.view(cfg.id, I, res) || [])));
       el.appendChild(h("p", { class: "disc" }, ["Projektion, keine Prognose. Keine Anlage-, Steuer- oder Rechtsberatung. Alle Angaben dienen der Veranschaulichung."]));
     }
 
@@ -881,7 +881,7 @@
     // Der Plan mit allen Kursannahmen nebeneinander, darunter der Stress-Test. cfg.holds(I, res) → { nodes, lines, more, extra } oder null
     function holdsCard(I, res) {
       var v = cfg.holds(I, res); if (!v) return null;
-      return h("section", { class: "card holds" }, [h("h2", {}, ["Hält der Plan?"])].concat(v.nodes, v.more || [], cfg.stress ? [h("div", { class: "teaser" }, [h("h3", {}, ["Und wenn der Kurs abstürzt?"])].concat(stressTeaser(I)))] : []));
+      return h("section", { class: "card holds" }, [h("h2", {}, ["Hält der Plan?"])].concat(v.nodes, v.more || [], BN.waswaere.view(cfg.id, I, res) || [], cfg.stress ? [h("div", { class: "teaser" }, [h("h3", {}, ["Und wenn der Kurs abstürzt?"])].concat(stressTeaser(I)))] : []));
     }
     function stressTeaser(I) {
       var st = BN.stress.overview(cfg, I);
@@ -1378,6 +1378,7 @@
       body.appendChild(h("h3", {}, ["Stress-Test"]));
       body.appendChild(h("ul", {}, ov.list.map(function (s) { lines.push(s.label + ": " + s.metric); return h("li", {}, [(s.ok ? "✓ " : "✗ ") + s.label + " (" + s.desc + "): " + s.metric]); })));
     }
+    var ww = BN.waswaere.report(cfg.id, I); if (ww) { body.appendChild(h("p", {}, [ww])); lines.push(ww); }
     body.appendChild(h("h3", {}, ["Jahr für Jahr"]));
     var cols = cfg.columns(res, I, function () { }).filter(function (c) { return c.def !== false; });
     var rows = cfg.rows ? cfg.rows(res) : res.rows;

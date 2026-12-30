@@ -1,8 +1,10 @@
 ## 1.57.0
 
-- Haushaltsplan, „Hält der Plan?“: Neu ist „Was wäre wenn: Rendite und Schwankung“. Rendite und Schwankung (Volatilität) von Bitcoin und ETFs stellst du mit Reglern oder als Zahl ein und siehst gleich daneben, was sich gegenüber deinem Plan ändert.
-- Verglichen wird, wie oft das Geld reicht, bis wann es in 9 von 10 Verläufen mindestens reicht, wie es ganz ohne Schwankungen aussieht und was im mittleren Verlauf am Ende übrig ist. Beide Seiten rechnen mit denselben Zufallsverläufen.
-- Dein gespeicherter Plan ändert sich dadurch nicht. Hast du etwas verglichen, steht der Satz dazu auch im Bericht.
+- Neu ist „Was wäre wenn: Rendite und Schwankung“. Rendite und Schwankung (Volatilität) von Bitcoin und ETFs stellst du mit Reglern oder als Zahl ein und siehst gleich daneben, was sich gegenüber deinem Plan ändert. Dein gespeicherter Plan bleibt dabei unverändert.
+- Haushaltsplan (unter „Hält der Plan?“), FIRE-Rechner und Entnahmeplan zeigen, wie oft und bis wann das Geld reicht. Im FIRE-Rechner bleiben Sparrate und Ausstieg dabei wie im Plan.
+- Buy. Borrow. Die. zeigt, wie oft es ohne Margin Call ausgeht, wie oft es zur Liquidation kommt und wie hoch der LTV steigt.
+- Der Sparplan-Rechner zeigt, wie oft am Ende mehr da ist als eingezahlt, und den Wert im schlechten, mittleren und guten Verlauf.
+- Beide Seiten rechnen mit denselben Zufallsverläufen. Hast du etwas verglichen, steht der Satz dazu auch im Bericht.
 
 ## 1.56.0
 

@@ -25,6 +25,15 @@
     }
     return { rate: ok / n, byTrend: by.map(function (x, i) { return all[i] ? x / all[i] : null; }) };
   }
+  // Dieselbe Variante mit den anderen Zielen, damit sichtbar wird, was ein ruhigeres Ziel bringt oder kostet
+  var AIM = { etf: "ETFs", cash: "Tagesgeld", bond: "Anleihen" };
+  function aimOf(I) { return I.shiftTo in AIM ? I.shiftTo : "etf"; }
+  function others(v) {
+    return v.mode === "off" ? [] : Object.keys(AIM).filter(function (k) { return k !== aimOf(v.I); }).map(function (k) { return { to: k, I: Object.assign({}, v.I, { shiftTo: k, calmReturn: null }) }; });
+  }
+  function aims(v, more) {
+    return more.length ? "Umgeschichtet wird dabei in " + AIM[aimOf(v.I)] + ". " + more.map(function (x, i) { return (i ? "mit " : "Mit ") + AIM[x.to] + (i ? " " : " wären es ") + pct(x.res.rate); }).join(", ") + "." : "";
+  }
   // Rechnet list[i].res eine Variante nach der anderen, dazwischen kann die Seite reagieren. Bricht ab, sobald box nicht mehr auf der Seite steht
   function work(list, box, onStep, onDone) {
     var i = 0, step = function () {
@@ -51,7 +60,7 @@
 
   var done = {}, order = [];   // fertige Vergleiche dieser Sitzung
   function keyOf(I) {
-    var J = Object.assign({}, I, { btcMax: I.btcShift === "off" ? 0 : +I.btcMax }); delete J.btcShift; J.btcFrom = from(I);
+    var J = Object.assign({}, I, { btcMax: I.btcShift === "off" ? 0 : +I.btcMax }); delete J.btcShift; J.btcFrom = from(I); J.shiftTo = aimOf(I); if (J.shiftTo === "etf") J.calmReturn = null;
     if (SHARES.indexOf(J.btcMax) >= 0) J.btcMax = 0;   // steht ohnehin in der Tabelle
     return JSON.stringify(J);   // ohne Tageskurs: Kleine Kursbewegungen sollen das Ergebnis nicht verwerfen
   }
@@ -76,17 +85,21 @@
       }
       box.appendChild(h("p", { role: "status" }, [busy ? "Rechne … " + list.filter(function (v) { return v.res; }).length + " von " + list.length : verdict(I, list)]));
       box.appendChild(table(list));
+      if (!busy && list.more && list.more.length) box.appendChild(h("p", { id: "ziele" }, [aims(best(list), list.more)]));
       if (busy) return;
       var b = best(list), isOn = b.mode === "off" ? I.btcShift === "off" : I.btcShift === b.mode && +I.btcMax === b.max;
       if (!isOn) box.appendChild(h("div", { class: "row" }, [h("button", { class: "btn", onclick: function () { if (b.mode !== "off") set("btcMax", b.max); set("btcShift", b.mode); } }, ["In den Plan übernehmen"])]));
-      box.appendChild(h("p", { class: "mut sm" }, ["So oft reicht das Geld bis zum Planungsalter, in " + BN.fmt.num(N, 0) + " Verläufen des strengen Zufallstests" + (+I.cutPct > 0 ? ", mit " + BN.fmt.num(+I.cutPct, 0) + "\u00a0% weniger Ausgaben in knappen Jahren" : "") + ". Dort wächst Bitcoin mal gar nicht mehr, mal wie bisher, und auch ETFs schwanken. Das sind Annahmen, keine Prognose. Bei weniger als 2 Punkten Unterschied gilt der höhere Anteil als gleich gut und wird vorgeschlagen. Das Kursmodell des Plans spielt hier keine Rolle."]));
+      box.appendChild(h("p", { class: "mut sm" }, ["So oft reicht das Geld bis zum Planungsalter, in " + BN.fmt.num(N, 0) + " Verläufen des strengen Zufallstests" + (+I.cutPct > 0 ? ", mit " + BN.fmt.num(+I.cutPct, 0) + "\u00a0% weniger Ausgaben in knappen Jahren" : "") + ". Dort wächst Bitcoin mal gar nicht mehr, mal wie bisher, und auch ETFs schwanken. Tagesgeld ist mit " + BN.calc.haushalt.CALM.cash + "\u00a0% und Anleihen mit " + BN.calc.haushalt.CALM.bond + "\u00a0% Zinsen gerechnet, wenn du nichts anderes einträgst. Das sind Annahmen, keine Prognose. Bei weniger als 2 Punkten Unterschied gilt der höhere Anteil als gleich gut und wird vorgeschlagen. Das Kursmodell des Plans spielt hier keine Rolle."]));
     };
     function start() {
       var list = variants(I); draw(list, true);
-      work(list, box, function () { draw(list, true); }, function () { done[key] = ready = list; order.push(key); if (order.length > 8) delete done[order.shift()]; draw(list); });
+      work(list, box, function () { draw(list, true); }, function () {
+        var more = others(best(list)), end = function () { list.more = more; done[key] = ready = list; order.push(key); if (order.length > 8) delete done[order.shift()]; draw(list); };
+        if (more.length) work(more, box, function () {}, end); else end();
+      });
     }
     draw(ready);
     return h("section", { class: "card", id: "umschichten" }, [h("h2", {}, ["Wie viel Bitcoin im Ruhestand?"]), box]);
   }
-  BN.umschichten = { SHARES: SHARES, N: N, variants: variants, rate: rate, work: work, best: best, verdict: verdict, view: view };
+  BN.umschichten = { SHARES: SHARES, N: N, variants: variants, rate: rate, others: others, aims: aims, work: work, best: best, verdict: verdict, view: view };
 })(typeof window !== "undefined" ? window : globalThis);

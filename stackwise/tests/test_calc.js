@@ -718,6 +718,26 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
   ok(U.best(L).max === 70 && U.verdict(b, L).includes("70"), "Vergleich: fast gleich gut heißt höherer Anteil"); L[0].res.rate = 0.36; ok(U.best(L).mode === "off" && U.verdict(b, L).includes("bringt hier nichts"), "Vergleich: ohne spürbaren Vorteil keine Grenze");
 }
 
+// ---------------------------------------------------------------- Haushaltsplan: Umschichten in Tagesgeld oder Anleihen
+{
+  const H = BN.calc.haushalt, cy = m.currentYear(), X = cy + 10, b = { birthYear: cy - 41, retireAge: 51, planAge: 90, btc: 2, btcSave: 0, etf: 100000, etfSave: 1000, etfReturn: 6, need: 3000, rent: 0, pension1: 1500, model: "median", taxEtf: 18.4625, etfTf: true, partner: false, btcMax: 50 };
+  const r = (o, e) => H.run(Object.assign({}, b, o), null, e), at = (q, y) => q.rows.find(x => x.year === y), strip = x => JSON.stringify(x.rows);
+  ok(strip(r({ btcShift: "off", shiftTo: "cash" })) === strip(r({ btcShift: "off" })), "Ruhiges Ziel: ohne Umschichten keine Wirkung");
+  ok(strip(r({ btcShift: "retire", shiftTo: "etf", calmReturn: 9 })) === strip(r({ btcShift: "retire" })), "Ziel ETFs: rechnet wie bisher");
+  near(H.calmTax(b), 0.26375, 1e-9, "Zinsen: Steuer ohne Teilfreistellung"); ok(H.calmRate({ shiftTo: "cash" }) === 2 && H.calmRate({ shiftTo: "bond", calmReturn: 0 }) === 0, "Zinsen: Vorgabe und eigener Wert");
+  const c = r({ btcShift: "retire", shiftTo: "cash" }), x = at(c, X), i = 1 + 0.02 * (1 - 0.26375);
+  near(x.calmValue, (x.shift * Math.sqrt(i) - x.fromCalm) * Math.sqrt(i), 1e-9, "Tagesgeld: Zinsen nach Steuer, Entnahme zur Jahresmitte"); near(x.fromCalm, x.fromEtf, 1e-9, "Tagesgeld: zahlt vor dem ETF-Depot");
+  near((2 - x.btcShift) * x.price, x.wealthBefore / 2, 1e-9, "Tagesgeld: Höchstanteil genau getroffen");
+  const g = r({ btcShift: "retire", shiftTo: "cash", calmReturn: 0, inflation: 0, etfReturn: 0 }), z = at(g, X), e0 = at(g, X - 1); near(z.wealth, e0.wealth + (z.price - e0.price) * 2 - z.fromCalm - z.fromBtc, 0.5, "Tagesgeld: es geht nichts verloren");
+  const f = { bond: {} }; for (let y = cy; y < cy + 60; y++) f.bond[y] = 0.95; ok(at(r({ btcShift: "retire", shiftTo: "bond" }, f), X).calmValue < at(r({ btcShift: "retire", shiftTo: "bond" }), X).calmValue && strip(r({ btcShift: "retire", shiftTo: "cash" }, f)) === strip(c), "Nur Anleihen schwanken");
+  ok(c.rows.every(y => Math.abs(y.wealth - y.btcValue - y.etfValue) < 1e-6 && y.calmValue <= y.etfValue + 1e-6), "Tagesgeld zählt zum Vermögen");
+  const L = r({ btcShift: "retire", shiftTo: "cash", loans: [{ id: "k", name: "K", start: cy + "-01", balance: 80000, rate: 3, payment: 500, date: cy + "-12" }], loanMode: "payoff" }), y = at(L, X); ok(y.loan > 0, "Ablösung vorhanden");
+  near(y.calmValue, ((y.shift - y.loan) * Math.sqrt(i) - (y.fromCalm - y.loan)) * Math.sqrt(i), 1e-9, "Tagesgeld: Ablösung am 1.1. ohne Zinsen des Jahres");
+  const P = BN.sim.strict(40), l = []; for (let p = 0; p < 2000; p++) l.push(Math.log(BN.sim.pathEtf(P, p).bond[cy + 5])); const mu = l.reduce((a, q) => a + q, 0) / 2000; ok(Math.abs(mu) < 0.005 && Math.abs(Math.sqrt(l.reduce((a, q) => a + (q - mu) * (q - mu), 0) / 2000) - 0.06) < 0.004, "Anleihen: 6 % Schwankung", mu);
+  const U = BN.umschichten, V = U.variants(Object.assign({}, H.DEFAULTS, b, { btcShift: "step", shiftTo: "cash", calmReturn: 1 })), O = U.others(V[1]); ok(U.others(V[0]).length === 0 && O.map(q => q.to).join() === "etf,bond" && O[1].I.calmReturn === null && V[1].I.shiftTo === "cash", "Vergleich: die beiden anderen Ziele");
+  O.forEach((q, k) => { q.res = { rate: 0.3 + k / 10 }; }); ok(/Tagesgeld\. Mit ETFs wären es 30.%, mit Anleihen 40.%\./.test(U.aims(V[1], O)), "Vergleich: Satz zu den Zielen", U.aims(V[1], O));
+}
+
 // ---------------------------------------------------------------- Haushaltsplan: Nebenverdienst und Tabelle „Wann reicht es wie sicher?“
 {
   const H = BN.calc.haushalt, cy = m.currentYear(), b = { birthYear: cy - 41, retireAge: 51, planAge: 90, btc: 0.5, btcSave: 0, etf: 300000, etfSave: 1000, etfReturn: 5, need: 3000, rent: 0, pension1: 1500, model: "median", taxEtf: 0, partner: false }, X = cy + 10;

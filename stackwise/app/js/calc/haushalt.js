@@ -16,8 +16,10 @@
     retireAge: 58, need: 5000, planAge: 92,
     model: "cycle", ownReturn: 8, fromToday: false, cur: "EUR", inflation: 2,
     taxIncome: 0, taxEtf: null, etfTaxSeen: true, taxBtc: 0, hold: true,   // taxEtf null = ohne; die Seite setzt den gemeinsamen Satz ein
-    // Bitcoin über btcMax % des Vermögens in ETFs umschichten: "off", "retire" = ab dem Ruhestand, "step" = ab btcFrom Jahr für Jahr bis dahin
+    // Bitcoin über btcMax % des Vermögens umschichten: "off", "retire" = ab dem Ruhestand, "step" = ab btcFrom Jahr für Jahr bis dahin
     btcShift: "off", btcMax: 50, btcFrom: null,
+    // Ziel: "etf", "cash" = Tagesgeld, "bond" = Anleihen. calmReturn = Zinsen im Jahr vor Steuern, null = CALM des Ziels
+    shiftTo: "etf", calmReturn: null,
     cutPct: 0,   // Ausgaben in knappen Jahren um so viel % senken
     loans: [], loanMode: "run",   // Kredite aus dem Gesamtvermögen in EUR, siehe core/kredit.js
     /* Selbst bewohnte Immobilie verkaufen und danach zur Miete wohnen. sellWhen: "retire" = zum Ruhestand, "year" = am 1.1. von sellYear.
@@ -42,6 +44,12 @@
     return I;
   }
 
+  var CALM = { cash: 2, bond: 3 }, TF = 0.7;   // Vorgabe für die Zinsen; TF = Anteil des ETF-Gewinns, der bei Teilfreistellung zählt
+  // Zinssatz des ruhigen Ziels in % vor Steuern
+  function calmRate(I) { return I.calmReturn == null || I.calmReturn === "" ? CALM[I.shiftTo] || 0 : +I.calmReturn; }
+  // Steuer auf Zinsen (0 bis 1): Satz der ETF-Steuer ohne Teilfreistellung
+  function calmTax(I) { return Math.min(1, (+I.taxEtf || 0) / 100 / (I.etfTf ? TF : 1)); }
+
   var TIGHT = 2;   // Rendite über der Inflation, mit der ein Jahr als knapp gilt
 
   // Volle Monate, die vom laufenden Jahr noch kommen. Die Rate dieses Monats steckt schon im Bestand
@@ -65,7 +73,7 @@
     return y > endYear ? null : { year: y, value: v, cost: v * Math.max(0, Math.min(100, +I.sellCost || 0)) / 100 };
   }
 
-  // etfYear (optional): { jahr: Faktor } auf die ETF-Rendite dieses Jahres, für Zufallsverläufe mit schwankenden Kursen
+  // etfYear (optional): { jahr: Faktor } auf die ETF-Rendite dieses Jahres, für Zufallsverläufe mit schwankenden Kursen; etfYear.bond = dasselbe für Anleihen
   function run(inp, priceOverride, etfYear) {
     var m = BN.model, I = m.ages(Object.assign({}, DEFAULTS, upgrade(inp)));
     if (I.partnerAge == null) I.partnerAge = I.age;
@@ -79,9 +87,12 @@
     if (endYear < y0) endYear = y0;
     var retireYear = Math.max(y0, cy + (I.retireAge - I.age));   // mit Partner für beide gemeinsam
     var btc = I.btc + (partner ? I.partnerBtc || 0 : 0), btcBas = I.btcBasis || 0, bN = 0, basN = 0, etf = I.etf, etfBas = I.etf, oth = I.other, othBas = I.other;
+    // Ruhiges Ziel beim Umschichten: Zinsen werden jedes Jahr versteuert, beim Entnehmen fällt deshalb nichts mehr an
+    var calm = 0, calmOn = I.shiftTo === "cash" || I.shiftTo === "bond", rC = calmOn ? calmRate(I) / 100 : 0, tC = calmTax(I), swing = I.shiftTo === "bond" && etfYear && etfYear.bond || null;
     var rows = [], tot = { need: 0, income: 0, gap: 0, etf: 0, btc: 0, loan: 0, kv: 0, shift: 0, shiftTax: 0, cut: 0, cutYears: 0 }, firstGap = null, wealthRetire = null, wealthRetireReal = null;
-    // Betrag aus ETF, dann weiteren Anlagen, dann Bitcoin holen
+    // Betrag aus Tagesgeld oder Anleihen (Puffer, damit ETFs weiterwachsen), dann ETF, dann weiteren Anlagen, dann Bitcoin holen
     function pull(row, spend, P) {
+      if (calm > 0) { var qc = Math.min(calm, spend); calm -= qc; spend -= qc; row.fromCalm += qc; row.fromEtf += qc; }
       var d = draw(etf, etfBas, tE, spend);
       if (d[0] > 0) { etfBas *= etf > 0 ? 1 - d[0] / etf : 0; etf -= d[0]; }
       var got = d[1], rest = spend - got;
@@ -104,7 +115,7 @@
       row.gap += rest > 0.01 ? rest : 0;
     }
     /* Höchstanteil von Bitcoin am 1.1. des Jahres y, 1 = keine Grenze. Schrittweise sinkt er ab from in gleichen Schritten bis zum ersten Ruhestandsjahr.
-       Umgeschichtet wird nur, was darüber liegt: verkaufen, Steuer zahlen, den Rest in ETFs. Zurückgekauft wird nie. */
+       Umgeschichtet wird nur, was darüber liegt: verkaufen, Steuer zahlen, den Rest ins Ziel. Zurückgekauft wird nie. */
     var shiftOn = I.btcShift === "retire" || I.btcShift === "step", max = Math.max(0, Math.min(100, +I.btcMax || 0)) / 100, from = Math.min(retireYear, +I.btcFrom || y0);
     function cap(y) {
       if (!shiftOn) return 1;
@@ -115,10 +126,10 @@
       var c = cap(y); if (c >= 1 || !(P > 0)) return;
       // erst der ältere Bestand, dann Käufe ohne Haltefrist. x so, dass der Anteil nach der Steuer genau c ist
       [[btc, btcBas, tB], [bN, basN, m.HOLD.rate / 100]].forEach(function (p, k) {
-        var B = (btc + bN) * P, V = p[0] * P, over = B - c * (B + etf + oth); if (!(over > 1e-6) || !(V > 0)) return;
+        var B = (btc + bN) * P, V = p[0] * P, over = B - c * (B + etf + oth + calm); if (!(over > 1e-6) || !(V > 0)) return;
         var t = p[2] * (p[1] >= V ? 0 : 1 - p[1] / V), x = Math.min(V, over / (1 - c * t)), q = x / P;
         if (k) { basN *= 1 - q / bN; bN -= q; } else { btcBas *= 1 - q / btc; btc -= q; }
-        etf += x * (1 - t); etfBas += x * (1 - t); row.shift += x; row.shiftTax += x * t; row.btcShift += q;
+        if (calmOn) calm += x * (1 - t); else { etf += x * (1 - t); etfBas += x * (1 - t); } row.shift += x; row.shiftTax += x * t; row.btcShift += q;
       });
       tot.shift += row.shift; tot.shiftTax += row.shiftTax;
     }
@@ -160,7 +171,7 @@
         else if (e.type === "bedarf" && y >= e.year) needBase = +e.amount;
       }
       if (inflow > 0) { etf += inflow; etfBas += inflow; }
-      var row = { year: y, age: a1, age2: partner ? a2 : null, price: P, retired: retired, need: 0, p1: 0, p2: 0, inc2: 0, rent: 0, side: 0, fromEtf: 0, fromBtc: 0, gap: 0, saveBtc: 0, saveEtf: 0, surplus: 0, btcSold: 0, loan: 0, kv: 0, shift: 0, shiftTax: 0, btcShift: 0, cut: 0, homeRent: homeRent(y), sale: 0 };
+      var row = { year: y, age: a1, age2: partner ? a2 : null, price: P, retired: retired, need: 0, p1: 0, p2: 0, inc2: 0, rent: 0, side: 0, fromEtf: 0, fromCalm: 0, fromBtc: 0, gap: 0, saveBtc: 0, saveEtf: 0, surplus: 0, btcSold: 0, loan: 0, kv: 0, shift: 0, shiftTax: 0, btcShift: 0, cut: 0, homeRent: homeRent(y), sale: 0 };
       if (sale && y === sale.year) {
         row.sale = sale.net;
         if (!(sale.net > 0)) { if (sale.net < 0) pull(row, -sale.net, P); }   // Erlös reicht nicht für die Kredite
@@ -168,8 +179,10 @@
         else if (I.sellTo === "btc" && P > 0) { if (m.holdTax(I, y)) { bN += sale.net / P; basN += sale.net; } else { btc += sale.net / P; btcBas += sale.net; } }
         else { etf += sale.net; etfBas += sale.net; }
       }
-      row.wealthBefore = (btc + bN) * P + etf + oth;   // Stand am 1.1.
+      row.wealthBefore = (btc + bN) * P + etf + oth + calm;   // Stand am 1.1.
       if (shiftOn && y > cy) shift(row, y, P);
+      // Jahresfaktor des ruhigen Ziels nach Steuer auf die Zinsen, bei Anleihen im Zufallstest mit Kursschwankung
+      var halfC = calm > 0 ? Math.sqrt((1 + rC * (1 - tC)) * (swing && swing[y] || 1)) : 1;
       var half, halfO, spend = oneOff;   // einmalige Ausgaben auch in der Ansparphase aus den Töpfen
       if (!retired) {
         var n = y === cy ? rest : 12, gE = Math.pow(rY, n / 12), gO = Math.pow(1 + rO, n / 12);
@@ -178,7 +191,7 @@
         // Bitcoin: alle Monatsraten des Jahres zum Kurs vom 1.1.; ETF: monatlich gespart, im Schnitt zur Jahresmitte. half = zweite Hälfte der Rendite, sie kommt nach den Ausgaben
         if (P > 0 && sb > 0) { if (m.holdTax(I, y)) { bN += sb / P; basN += sb; } else { btc += sb / P; btcBas += sb; } }
         half = Math.sqrt(gE); halfO = Math.sqrt(gO);
-        etf = etf * half + se; etfBas += se; oth *= halfO;
+        etf = etf * half + se; etfBas += se; oth *= halfO; calm *= halfC;
         row.saveBtc = sb; row.saveEtf = se;
         // Miete statt Kreditrate und Eigentümerkosten: Was sie mehr kostet, kommt aus dem Vermögen, was frei wird, geht in ETFs
         if (sale && y >= sale.year) { row.homeMore = row.homeRent - homeCost(y) - (BN.kredit ? BN.kredit.freed(I, y, endYear) : 0) - 12 * Math.max(0, +I.homeFundSave || 0); if (row.homeMore > 0) spend += row.homeMore; else { etf -= row.homeMore; etfBas -= row.homeMore; } }
@@ -188,7 +201,7 @@
         var lump = I.loanMode === "payoff" ? row.loan : 0;
         if (lump > 0) pull(row, lump, P);
         // Ausgegeben wird übers Jahr verteilt, gerechnet zur Jahresmitte: halbe Rendite, Entnahme, halbe Rendite. Bitcoin wird zum Kurs vom 1.1. verkauft
-        half = Math.sqrt(rY); halfO = Math.sqrt(1 + rO); etf *= half; oth *= halfO;
+        half = Math.sqrt(rY); halfO = Math.sqrt(1 + rO); etf *= half; oth *= halfO; calm *= halfC;
         var pen = BN.rente.year(I, y, retireYear), idxR = I.rentIndex ? defl : 1;
         row.kv = pen.kv; tot.kv += pen.kv;   // Krankenversicherung bis zur Rente kommt zum Bedarf dazu
         if (left && row.wealthBefore < left[y] * defl) { row.cut = 12 * needBase * defl * cutK; needBase *= 1 - cutK; tot.cut += row.cut; tot.cutYears++; }
@@ -206,11 +219,11 @@
       }
       if (!retired) row.need = spend;
       if (spend > 0) pull(row, spend, P);
-      etf *= half; oth *= halfO;
+      etf *= half; oth *= halfO; calm *= halfC;
       tot.etf += row.fromEtf; tot.btc += row.fromBtc; tot.gap += row.gap;
       if (row.gap > 0 && firstGap == null) firstGap = y;
-      if (btc < 1e-12) btc = 0; if (bN < 1e-12) bN = basN = 0; if (etf < 1e-9) etf = 0; if (oth < 1e-9) oth = 0;
-      row.btc = btc + bN; row.btcValue = row.btc * P; row.etfValue = etf + oth; row.othValue = oth; row.wealth = row.btcValue + row.etfValue;
+      if (btc < 1e-12) btc = 0; if (bN < 1e-12) bN = basN = 0; if (etf < 1e-9) etf = 0; if (oth < 1e-9) oth = 0; if (calm < 1e-9) calm = 0;
+      row.btc = btc + bN; row.btcValue = row.btc * P; row.etfValue = etf + oth + calm; row.othValue = oth; row.calmValue = calm; row.wealth = row.btcValue + row.etfValue;
       row.wealthReal = row.wealth / defl; row.defl = defl;
       if (y === retireYear - 1) { wealthRetire = row.wealth; wealthRetireReal = wealthRetire / defl; }   // Stand am Ende des letzten Sparjahres
       if (y > cy) rows.push(row);
@@ -228,5 +241,5 @@
     };
   }
 
-  BN.calc.haushalt = { restMonths: restMonths, DEFAULTS: DEFAULTS, run: run, homeAt: homeAt, draw: draw, upgrade: upgrade };
+  BN.calc.haushalt = { restMonths: restMonths, DEFAULTS: DEFAULTS, CALM: CALM, calmRate: calmRate, calmTax: calmTax, run: run, homeAt: homeAt, draw: draw, upgrade: upgrade };
 })(typeof window !== "undefined" ? window : globalThis);

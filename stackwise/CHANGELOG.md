@@ -1,3 +1,10 @@
+## 1.53.0
+
+- Haushaltsplan: Beim Umschichten aus Bitcoin kannst du jetzt wählen, wohin das Geld geht: in ETFs wie bisher, in Tagesgeld oder in Anleihen. Die Zinsen kannst du ändern, vorgegeben sind 2 % und 3 % vor Steuern. Versteuert werden sie jedes Jahr. Im Ruhestand gibt der Plan dieses Geld als Erstes aus, damit dein ETF-Depot länger weiterwachsen kann.
+- Haushaltsplan: „Wie viel Bitcoin im Ruhestand?“ nennt zum besten Höchstanteil auch, wie oft das Geld mit den beiden anderen Zielen reicht. So siehst du, ob sich ein ruhigeres Ziel für dich lohnt.
+- Im strengen Zufallstest schwanken Anleihen um 6 % im Jahr, Tagesgeld gar nicht.
+- Solange du ETFs als Ziel lässt, ändert sich an deinen Ergebnissen nichts.
+
 ## 1.52.0
 
 - Haushaltsplan: Du kannst jetzt den Verkauf eurer selbst bewohnten Immobilie einplanen, zum Ruhestand oder in einem Jahr deiner Wahl. Der Erlös geht nach Verkaufskosten und Restschuld in ETFs, weitere Anlagen oder Bitcoin, ab dann zahlt der Plan Miete.

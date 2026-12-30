@@ -64,17 +64,19 @@
      - wächst der Fair Value ab heute mit einem Anteil g des Power Law, g gleichverteilt von 0 (gar nicht mehr) bis 1 (wie bisher),
      - liegt der Kurs beliebig tief, ohne unteres Band, und nähert sich dem Trend nur langsam (φ = 0,8 je Jahr, Streuung σ = 0,6),
      - schwankt der ETF: im Mittel die eingetragene Rendite, Streuung 17 % im Jahr mit seltenen Einbrüchen (Student-t, ν = 4), in Teilen
-       zusammen mit Bitcoin (Korrelation 0,3).
+       zusammen mit Bitcoin (Korrelation 0,3),
+     - schwanken Anleihen um 6 % im Jahr, unabhängig vom Rest. Tagesgeld schwankt nicht.
      Gewählte Annahmen, bewusst vorsichtiger als die Vergangenheit, keine Schätzung. etf[p·W + k] = Faktor auf die ETF-Rendite im Jahr cy + k. */
-  var STRICT = { phi: 0.8, sigma: 0.6, etf: 0.17, rho: 0.3, min: 0.4, max: 1.6 };
+  var STRICT = { phi: 0.8, sigma: 0.6, etf: 0.17, rho: 0.3, min: 0.4, max: 1.6, bond: 0.06 };
   var strictCache = null;
   function strict(H, N, seed) {
     N = N || 10000; H = Math.max(1, Math.min(80, H || 40)); seed = seed || 20261228;
     var m = M(), cy = m.currentYear(), key = [H, N, seed, cy, m.todayDay(), m.D.spot.USD, m.PL.cap].join("|");
     if (strictCache && strictCache.key === key) return strictCache;
-    var S = STRICT, mu = BN.sim.calibrate().mu, r = rng(seed), hi = Math.log(m.PL.cap), W = H + 1, usd = new Float32Array(N * W), etf = new Float32Array(N * W), trend = new Float32Array(N), grow = [], k;
+    var S = STRICT, mu = BN.sim.calibrate().mu, r = rng(seed), hi = Math.log(m.PL.cap), W = H + 1, usd = new Float32Array(N * W), etf = new Float32Array(N * W), trend = new Float32Array(N), bond = new Float32Array(N * W), rb = rng(seed + 1), grow = [], k;
     var f0 = Math.log(m.fairUSD(m.todayDay())), x0 = Math.log(m.D.spot.USD) - f0, own = Math.sqrt(1 - S.rho * S.rho);
     for (k = 0; k < W; k++) grow.push(Math.log(m.fairUSD(m.jan1(cy + k))) - f0);
+    for (k = 0; k < N * W; k++) bond[k] = Math.exp(S.bond * normal(rb));   // eigener Zufall, damit die übrigen Verläufe gleich bleiben
     for (var p = 0; p < N; p++) {
       var g = trend[p] = r(), x = x0, o = p * W; usd[o] = m.D.spot.USD;
       for (k = 1; k <= W; k++) {
@@ -85,14 +87,15 @@
         usd[o + k] = Math.exp(f0 + g * grow[k] + x);
       }
     }
-    strictCache = { key: key, N: N, H: H, W: W, startYear: cy, usd: usd, etf: etf, trend: trend };
+    strictCache = { key: key, N: N, H: H, W: W, startYear: cy, usd: usd, etf: etf, bond: bond, trend: trend };
     return strictCache;
   }
-  // ETF-Faktoren des Pfads p je Jahr, null ohne Schwankung
+  // ETF-Faktoren des Pfads p je Jahr, null ohne Schwankung. bond darin = Faktoren für Anleihen
   function pathEtf(P, p) {
     if (!P.etf) return null;
     var o = {}, base = p * P.W;
     for (var k = 0; k < P.W; k++) o[P.startYear + k] = P.etf[base + k];
+    if (P.bond) { o.bond = {}; for (k = 0; k < P.W; k++) o.bond[P.startYear + k] = P.bond[base + k]; }
     return o;
   }
   // Pfad p als Funktion jahr -> USD (für Rechner: opt.override)

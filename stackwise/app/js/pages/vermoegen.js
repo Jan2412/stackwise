@@ -141,7 +141,7 @@
       return !hs ? "Frühere Kurse liegen nicht vor. Verlauf und Rendite rechnen mit den Preisen deiner Käufe." : it.hist.ref ? "Zu diesem Fonds gibt es keine früheren Kurse. Ersatzweise dient der Verlauf eines anderen MSCI-World-ETF (" + it.hist.ref + "), das ist eine Schätzung." : it.hist.early ? "Frühere Monate rechnen mit den damaligen Kursen. Vor dem " + dTxt(it.hist.early.to) + " gibt es für diesen Fonds keine, dort dient ersatzweise ein anderer ETF auf denselben Index (" + it.hist.early.ref + ")." : "Frühere Monate rechnen mit den damaligen Kursen.";
     }
     function planTxt(it) { var p = it.plan; var m = thisMonth(), a = p.start > m ? p.start : m, late = (p.steps || []).filter(function (s) { return s.from > a; });
-      return "Sparplan: € " + F().num(V().planRate(p, a), 0) + " am " + p.day + ". jeden Monats, " + (p.start > m ? "ab " : "seit ") + mTxt(p.start) + late.map(function (s) { return ", ab " + mTxt(s.from) + " € " + F().num(s.amount, 0); }).join("") + (p.end ? ", bis " + mTxt(p.end) : ""); }
+      return "Sparplan: € " + F().num(V().planRate(p, a), 0) + " " + V().planDayTxt(p) + ", " + (p.start > m ? "ab " : "seit ") + mTxt(p.start) + late.map(function (s) { return ", ab " + mTxt(s.from) + " € " + F().num(s.amount, 0); }).join("") + (p.end ? ", bis " + mTxt(p.end) : ""); }
 
     /* Buchungen eines ETF: Liste, Kauf oder Verkauf, Sparplan */
     function bookings(it, view, tx) {
@@ -220,7 +220,7 @@
             commit(); if (n) BN.ui.toast(n + (n === 1 ? " Kauf" : " Käufe") + " eingetragen"); show("list");
           });
         };
-        return h("div", {}, [h("div", { class: "vm-grid" }, [lab("Rate in €", amt), lab("Tag im Monat", day), lab("Seit", st), lab("Bis (optional)", en)]),
+        return h("div", {}, [h("div", { class: "vm-grid" }, [lab("Rate in €", amt), lab("Tag im Monat", day, "1 = erster Werktag. Am Wochenende oder Feiertag zählt der nächste Werktag."), lab("Seit", st), lab("Bis (optional)", en)]),
           h("p", { class: "mut sm" }, [steps ? "Dieser Sparplan hat wechselnde Raten aus „Mein Plan“. Ändere sie dort und übernimm sie neu. Der Tag gilt für die nächsten Käufe." : p ? "Änderungen gelten für die nächsten Käufe. Schon eingetragene bleiben, wie sie sind." : "Stackwise trägt für jeden Monat seit dem Beginn einen Kauf zum Kurs des Tages ein und danach jeden Monat weiter" + (BN.server && BN.server.on ? ", auch ohne dass du die App öffnest" : ", sobald du diese Seite öffnest") + ". Jeden Kauf kannst du einzeln ändern oder löschen."]), err,
           foot([delBtn, h("button", { class: "btn", onclick: function () { show("list"); } }, ["Zurück"]), h("button", { class: "btn pri", onclick: go }, [p ? "Speichern" : "Käufe eintragen"])])]);
       }

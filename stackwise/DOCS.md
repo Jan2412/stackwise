@@ -14,7 +14,7 @@ Unter „Mein Vermögen → Notfallordner“ hältst du fest, wo deine Angehöri
 
 ## Was läuft im Hintergrund?
 
-Solange das Add-on läuft, holt es alle paar Minuten den Bitcoin-Kurs und etwa alle sechs Stunden die Kurse deiner ETF (Yahoo Finance, abgefragt wird nur die ISIN, dazu der Bitcoin-Kurs in Euro, sobald du „Gesamtvermögen“ öffnest). Dabei trägt es fällige Sparplan-Käufe ein, merkt sich den Monatsstand deines Vermögens und aktualisiert die Sensoren in Home Assistant. Sind Kurse nicht erreichbar, versucht es das Add-on eine Stunde später erneut. War es länger aus, holt es fehlende Sparplan-Käufe beim nächsten Start nach.
+Solange das Add-on läuft, holt es alle paar Minuten den Bitcoin-Kurs und etwa alle sechs Stunden die Kurse deiner ETF (Yahoo Finance, abgefragt wird nur die ISIN, dazu der Bitcoin-Kurs in Euro, sobald du „Gesamtvermögen“ öffnest). Dabei trägt es fällige Sparplan-Käufe ein, merkt sich den Monatsstand deines Vermögens und aktualisiert die Sensoren in Home Assistant. Sind Kurse nicht erreichbar, versucht es das Add-on eine Stunde später erneut. Ein Sparplan mit Tag 1 bucht am ersten Werktag des Monats, andere Tage rücken am Wochenende und an bundesweiten Feiertagen auf den nächsten Werktag. War es länger aus, holt es fehlende Sparplan-Käufe beim nächsten Start nach.
 
 ## Einstellungen
 

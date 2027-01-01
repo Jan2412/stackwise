@@ -5,7 +5,7 @@ import datetime as dt
 import math
 
 TYPES = ("konto", "etf", "immobilie", "sonstiges", "kredit")
-WAIT_DAYS = 7  # so lange wartet ein Sparplan-Kauf auf einen Schlusskurs ab dem Kauftag (Wochenende, Feiertage)
+WAIT_DAYS = 7  # so lange wartet ein Sparplan-Kauf auf einen Schlusskurs ab dem Kauftag (die Börse hat auch an manchen Werktagen zu)
 
 
 def num(x):
@@ -248,6 +248,26 @@ def plan_rate(p, m):
     return max(0.0, a)
 
 
+def holiday(day):
+    """Bundesweiter Feiertag?"""
+    if (day.month, day.day) in ((1, 1), (5, 1), (10, 3), (12, 25), (12, 26)):
+        return True
+    y = day.year
+    a, b, c = y % 19, y // 100, y % 100  # Ostersonntag nach Gauß/Butcher
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    l = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    k = h + l - 7 * ((a + 11 * h + 22 * l) // 451) + 114
+    return (day - dt.date(y, k // 31, k % 31 + 1)).days in (-2, 1, 39, 50)  # Karfreitag, Ostermontag, Himmelfahrt, Pfingstmontag
+
+
+def plan_day(p, m):
+    """Kauftag im Monat m: der eingestellte Tag, am Wochenende oder Feiertag der nächste Werktag (wie planDay in der App)."""
+    d = dt.date(int(m[:4]), int(m[5:7]), max(1, min(28, int(num(p.get("day")) or 1))))
+    while d.weekday() > 4 or holiday(d):
+        d += dt.timedelta(days=1)
+    return d.isoformat()
+
+
 def plan_due(it, today, price):
     """Fällige Käufe wie planDue in der App, mit denselben IDs. price(datum) → {price, date, est} oder None.
     plan.last ist der letzte eingetragene Monat; davor wird nie wieder gebucht, auch wenn ein Kauf gelöscht wurde."""
@@ -257,7 +277,7 @@ def plan_due(it, today, price):
     last = p.get("last") or None
     m = month_add(last, 1) if last and last >= p["start"] else p["start"]
     while m <= ym(today) and (not p.get("end") or m <= p["end"]):
-        d = "%s-%02d" % (m, max(1, min(28, int(num(p.get("day")) or 1))))
+        d = plan_day(p, m)
         if d > today.isoformat():
             break
         a = plan_rate(p, m)

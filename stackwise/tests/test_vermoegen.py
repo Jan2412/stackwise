@@ -64,6 +64,8 @@ ok(out.returncode == 0 and json.loads(out.stdout) == mine and mine[0][0] == [2, 
 DAYS = [["2023-01-02", 60.0], ["2023-04-21", 80.0]]
 ok([VM.price_on({}, DAYS, d, dt.date(2026, 12, 22), lambda c: 1.0, "2023-04-21")["est"] for d in ("2023-01-02", "2023-04-21")] == [True, False], "Sparplan: Kauf zu Ersatzkursen gilt als geschätzt")
 
+ok(all(VM.plan_due({"plan": {"id": "p", "amount": 1, "day": 1, "start": "2027-01", "last": l}}, dt.date(2027, 1, d), lambda q: {"price": 1, "date": q, "est": False})[0] == [] for l, d in ((None, 1), (None, 3), ("2027-01", 4))), "Sparplan: nicht an Neujahr, und eine schon gebuchte Rate nicht noch einmal")
+
 # ---------------- Lauf im Hintergrund
 prices = {"2026-10-14": 9.0, "2026-10-15": 10.0, "2026-11-13": 19.0, "2026-11-16": 20.0, "2026-12-14": 24.0}
 asked, down = [], [False]

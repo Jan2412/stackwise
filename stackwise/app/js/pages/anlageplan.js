@@ -201,7 +201,7 @@
             x.plan = n; if (!x.date || x.date.length === 7) x.date = V.standDay(x, T);
             saveVm(d); BN.ui.toast("Sparplan übernommen");
           } }, ["Beträge in den Sparplan übernehmen"]));
-          say("Gebucht wird am " + ((it.plan && it.plan.day) || 1) + ". des Monats. Den Tag änderst du im Gesamtvermögen beim ETF unter „Buchungen“.", "mut sm");
+          say("Gebucht wird " + V.planDayTxt(it.plan) + ". Den Tag änderst du im Gesamtvermögen beim ETF unter „Buchungen“.", "mut sm");
         }
       }
       body.push(h("div", { class: "grid" }, [fld(k + "-note", p, "note", { type: "area", rows: 2, label: "Notiz (optional)" })]));

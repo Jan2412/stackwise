@@ -133,13 +133,30 @@
   }
   /* Rate eines Sparplans im Monat m. steps [{from: 'YYYY-MM', amount}] = spätere Raten, der Reihe nach; 0 = Pause */
   function planRate(p, m) { return (p.steps || []).reduce(function (a, s) { return s.from <= m ? Math.max(0, +s.amount || 0) : a; }, Math.max(0, +p.amount || 0)); }
+  // Bundesweiter Feiertag? day = Date in UTC
+  function holiday(day) {
+    if (/-(01-01|05-01|10-03|12-25|12-26)$/.test(isoDay(day))) return true;
+    var y = day.getUTCFullYear(), a = y % 19, b = Math.floor(y / 100), c = y % 100;   // Ostersonntag nach Gauß/Butcher
+    var h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+    var l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - c % 4) % 7, k = h + l - 7 * Math.floor((a + 11 * h + 22 * l) / 451) + 114;
+    var n = Math.round((day.getTime() - Date.UTC(y, Math.floor(k / 31) - 1, k % 31 + 1)) / 864e5);
+    return n === -2 || n === 1 || n === 39 || n === 50;   // Karfreitag, Ostermontag, Himmelfahrt, Pfingstmontag
+  }
+  /* Kauftag eines Sparplans im Monat m: der eingestellte Tag, am Wochenende oder an einem bundesweiten Feiertag der nächste Werktag (Montag bis Freitag).
+     Tag 1 ist damit der erste Werktag des Monats. Der 28. kann in den Folgemonat rutschen. Der Dienst rechnet genauso (server/vermoegen.py). */
+  function planDay(p, m) {
+    var d = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, Math.max(1, Math.min(28, +p.day || 1))));
+    while (d.getUTCDay() % 6 === 0 || holiday(d)) d.setUTCDate(d.getUTCDate() + 1);
+    return isoDay(d);
+  }
+  function planDayTxt(p) { var d = (p && +p.day) || 1; return d === 1 ? "am ersten Werktag des Monats" : "am " + d + ". des Monats oder am nächsten Werktag"; }
   /* Fällige Käufe eines Sparplans. it.plan = {id, amount, day, start: 'YYYY-MM', end, last, steps}; last = letzter eingetragener Monat, damit
      gelöschte Käufe nicht wiederkommen. priceOn(datum) → {price (EUR), date, est} oder null */
   function planDue(it, today, priceOn) {
     var p = it.plan, out = [], t = isoDay(today); if (!p || !(+p.amount > 0 || (p.steps || []).length) || !p.start) return { txs: out, last: null };
     var m = p.last && p.last >= p.start ? monthAdd(p.last, 1) : p.start, last = p.last || null;
     for (; m <= t.slice(0, 7) && (!p.end || m <= p.end); m = monthAdd(m, 1)) {
-      var d = m + "-" + String(Math.max(1, Math.min(28, +p.day || 1))).padStart(2, "0"), a = planRate(p, m); if (d > t) break;
+      var d = planDay(p, m), a = planRate(p, m); if (d > t) break;
       if (!(a > 0)) { last = m; continue; }
       var q = priceOn(d); if (!q || !(q.price > 0)) break;
       out.push({ id: "sp" + p.id + "-" + m, date: q.date || d, type: "buy", units: Math.round(a / q.price * 1e4) / 1e4, fiat: a, est: !!q.est, plan: p.id }); last = m;
@@ -328,5 +345,5 @@
     var ls = d.items.filter(function (x) { return x.type === "kredit" && x.linkTo === it.id && loan(x, today).now > 0; }).map(function (x) { return x.id; });
     return { name: it.name || "Immobilie", value: property(it, today), growth: +it.growth || null, loans: ls.length ? ls : null };
   }
-  BN.vermoegen = { homeForCalc: homeForCalc, forCalc: forCalc, parseMonth: parseMonth, toEur: toEur, data: data, btcInfo: btcInfo, TYPES: TYPES, loan: loan, loanStart: loanStart, loanStep: loanStep, nextPay: nextPay, extraIn: extraIn, monthAdd: monthAdd, monthsBetween: monthsBetween, property: property, savings: savings, standLog: standLog, stands: stands, value: value, summary: summary, remember: remember, series: series, hasTx: hasTx, etfAt: etfAt, etfCurve: etfCurve, propertyAt: propertyAt, etfGain: etfGain, soldOn: soldOn, splitSold: splitSold, planDue: planDue, planRate: planRate, applyHist: applyHist, histFresh: histFresh, dayPrice: dayPrice, standDay: standDay };
+  BN.vermoegen = { homeForCalc: homeForCalc, forCalc: forCalc, parseMonth: parseMonth, toEur: toEur, data: data, btcInfo: btcInfo, TYPES: TYPES, loan: loan, loanStart: loanStart, loanStep: loanStep, nextPay: nextPay, extraIn: extraIn, monthAdd: monthAdd, planDay: planDay, planDayTxt: planDayTxt, monthsBetween: monthsBetween, property: property, savings: savings, standLog: standLog, stands: stands, value: value, summary: summary, remember: remember, series: series, hasTx: hasTx, etfAt: etfAt, etfCurve: etfCurve, propertyAt: propertyAt, etfGain: etfGain, soldOn: soldOn, splitSold: splitSold, planDue: planDue, planRate: planRate, applyHist: applyHist, histFresh: histFresh, dayPrice: dayPrice, standDay: standDay };
 })(typeof window !== "undefined" ? window : globalThis);

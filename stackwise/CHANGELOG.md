@@ -1,3 +1,9 @@
+## 1.59.0
+
+- ETF-Sparpläne buchen jetzt nur noch an Werktagen, also Montag bis Freitag ohne bundesweite Feiertage. Mit Tag 1 ist das der erste Werktag des Monats, im Januar 2027 zum Beispiel der 4. Januar.
+- Andere Tage gelten weiter. Fallen sie auf ein Wochenende oder einen Feiertag, zählt der nächste Werktag.
+- Schon eingetragene Käufe bleiben, wie sie sind, und werden nicht noch einmal gebucht.
+
 ## 1.58.0
 
 - Haushaltsplan: Neu ist die dynamische Entnahme. Stell unter „Ausgaben im Ruhestand“ von „Fest“ auf „Dynamisch“, dann rechnet der Plan jedes Jahr neu, wie viel das Vermögen zusammen mit Renten und Miete bis zum Planende hergibt, und passt die Ausgaben daran an.

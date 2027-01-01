@@ -72,7 +72,7 @@
   // Die Rate dieses Monats fehlt noch im Bestand, wenn der Sparplan sie erst in den nächsten Tagen kauft. Sonst gilt sie als enthalten
   function openNow(it, today) {
     var now = ym(today), q = it && it.plan;
-    return planRuns(it, now) && (q.last || "") < now && Math.max(1, Math.min(28, +q.day || 1)) > today.getUTCDate();
+    return planRuns(it, now) && (q.last || "") < now && V().planDay(q, now) > today.toISOString().slice(0, 10);
   }
   // Rate eines Postens im Monat m: ab Beginn des Topfes dessen Rate, davor der Sparplan
   function itemRate(p, it, m) { var f = p && first(p); return f && m >= f ? rate(p, m) : planRuns(it, m) ? V().planRate(it.plan, m) : 0; }

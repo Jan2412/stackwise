@@ -525,6 +525,11 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
   plan.plan.last = "2026-12"; ok(VM.planDue(plan, T, d => VM.dayPrice(days, d)).txs.length === 0, "Sparplan: gelöschte Käufe kommen nicht wieder");
   plan.plan.last = null; plan.plan.end = "2026-10"; ok(VM.planDue(plan, T, d => VM.dayPrice(days, d)).txs.length === 2 && VM.planDue(plan, T, () => null).txs.length === 0, "Sparplan: Ende, und ohne Kurs kein Kauf");
   ok(VM.planDue({ plan: { id: "p", amount: 5, day: 28, start: "2026-12" } }, T, () => ({ price: 1 })).txs.length === 0, "Sparplan: Kauftag noch nicht erreicht");
+  const wd = (day, ms) => ms.map(m => VM.planDay({ day }, m)).join();
+  ok(wd(1, ["2026-08", "2026-12", "2027-01", "2027-05", "2029-04", "2033-10", "2020-06"]) === "2026-08-03,2026-12-01,2027-01-04,2027-05-03,2029-04-03,2033-10-04,2020-06-02", "Sparplan: erster Werktag, auch nach Neujahr, 1. Mai, Ostern, Einheitstag und Pfingsten", wd(1, ["2026-08", "2026-12", "2027-01", "2027-05", "2029-04", "2033-10", "2020-06"]));
+  ok(wd(25, ["2026-12"]) === "2026-12-28" && wd(26, ["2027-03"]) === "2027-03-30" && wd(6, ["2027-05"]) === "2027-05-07" && wd(28, ["2027-02"]) === "2027-03-01" && wd(15, ["2026-10"]) === "2026-10-15", "Sparplan: anderer Tag rückt auf den nächsten Werktag");
+  const ny = d => VM.planDue({ plan: { id: "p", amount: 5, day: 1, start: "2026-12", last: "2026-12" } }, new Date(d + "T12:00:00Z"), x => ({ price: 1, date: x })).txs.map(t => t.date).join();
+  ok(ny("2027-01-01") === "" && ny("2027-01-03") === "" && ny("2027-01-04") === "2027-01-04", "Sparplan: an Neujahr und am Wochenende wird nicht gebucht");
   const G = { items: [{ id: "g", type: "konto", value: 5000 }, F1], history: {} }; VM.remember(G, VM.summary(G, 0, T, () => 1), T);
   const g = VM.series(G, { price: P, fx: () => 1 }, T);
   ok(g[0].month === "2026-08" && g[0].net === 5000 + 3200 && g[4].net === 15400, "Verlauf: ETF aus Buchungen", g);
@@ -1073,7 +1078,7 @@ ok(MK.priceAt(MK.dayOf("2000-01-01")) === null && MK.reaction(m.todayDay(), 7) =
   let q = A.savingsPlan(D.pots[0], null, T, "n");
   ok(q.start === "2027-01" && q.amount === 100 && q.end === null && JSON.stringify(q.steps) === '[{"from":"2027-03","amount":500}]' && VM.planRate(q, "2027-02") === 100 && VM.planRate(q, "2030-01") === 500, "Mein Plan: neuer Sparplan mit späterer Rate", q);
   const due = VM.planDue({ plan: Object.assign({}, q, { steps: [{ from: "2027-02", amount: 0 }].concat(q.steps) }) }, new Date("2027-03-05T00:00:00Z"), d => ({ price: 10, date: d }));
-  ok(due.txs.map(t => t.date + ":" + t.fiat + ":" + t.units).join() === "2027-01-01:100:10,2027-03-01:500:50" && due.last === "2027-03", "Sparplan: Pause und neue Rate werden gebucht", due);
+  ok(due.txs.map(t => t.date + ":" + t.fiat + ":" + t.units).join() === "2027-01-04:100:10,2027-03-01:500:50" && due.last === "2027-03", "Sparplan: Pause und neue Rate werden gebucht", due);
   const old = { id: "alt", amount: 50, day: 9, start: "2025-01", end: "2026-11", last: "2026-11" }; q = A.savingsPlan(D.pots[0], old, T, "n");
   ok(q.id === "alt" && q.day === 9 && q.last === "2026-11" && ["2025-05", "2026-12", "2027-01", "2027-04"].map(m => VM.planRate(q, m)).join() === "50,0,100,500", "Mein Plan: laufender Sparplan behält Vergangenheit und Kennung", q);
   ok(A.inSync(D.pots[0], { type: "etf", plan: q }, T) && !A.inSync(D.pots[0], { type: "etf", plan: old }, T) && !A.inSync(D.pots[0], { type: "etf" }, T), "Mein Plan: Abweichung vom Sparplan erkannt");
